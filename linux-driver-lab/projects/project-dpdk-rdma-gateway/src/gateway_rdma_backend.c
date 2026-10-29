@@ -25,6 +25,10 @@ int gateway_rdma_backend_connect(struct gateway_rdma_backend *backend,
     return rdma_cs_qp_to_rts(&backend->verbs, &backend->remote);
 }
 
+/*
+ * record 会复制到注册 MR，等 CQE 后才返回
+ * 每次覆盖同一远端地址，只保留最后一条记录
+ */
 int gateway_rdma_write_request(struct gateway_rdma_backend *backend,
                                const struct gateway_request *request,
                                const uint8_t *payload)
@@ -46,6 +50,7 @@ int gateway_rdma_write_request(struct gateway_rdma_backend *backend,
                               backend->remote.addr, backend->remote.rkey,
                               request->request_id) != 0)
         return -1;
+    /* WRITE 完成不等于远端应用已消费或持久化 */
     return rdma_cs_poll_success(&backend->verbs, "gateway_rdma_write_cqe");
 }
 

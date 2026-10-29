@@ -1,5 +1,7 @@
 # DPDK-RDMA Gateway Fundamentals
 
+已有概念基础后，进入 [HTML 源码走读](../learning/index.html)，用具体 PCAP 输入对照当前实现、状态变化和实验断言。
+
 这组文档是 `project-dpdk-rdma-gateway` 的项目级基础层。它建立“DPDK ingress 与 RDMA one-sided egress 如何通过明确内存契约组合”的模型，不重复 `track-dpdk` 的通用 EAL/mbuf 入门，也不重复 `track-rdma-core` 的通用 verbs 对象课。
 
 当前项目已在 pcap PMD + RXE/Soft-RoCE 环境完成 Phase 1–4 功能闭环。这里的“完成”表示 contract、解析、SPSC handoff、RC WRITE/CQE、generation 回收和回归均有证据；不表示真实 NIC/RNIC 的吞吐、DMA、NUMA 或硬件 offload 已验证。

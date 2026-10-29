@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>__TITLE__</title>
+  <link rel="stylesheet" href="__ASSETS__/reader.css">
+</head>
+<body>
+  <a class="skip" href="#lesson">跳到正文</a>
+  <header class="topbar">
+    <a href="../../../README.md" class="brand">DRIVER LAB <span>源码学习</span></a>
+    <nav><a href="../fundamentals/README.md">知识基础</a><a href="../../README.md">项目</a><a href="../../../tests/TEST_RECORD_20261029_LEARNING.md">验证记录</a></nav>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <p class="eyebrow">学习目录</p>
+      <h2 id="project-name"></h2>
+      <nav id="chapters" aria-label="章节与步骤"></nav>
+      <section class="learning-progress"><h3>我的学习停点</h3><p id="confirmed-status"></p><p id="stop-note"></p><a id="resume" href="#">继续学习</a></section>
+      <p class="boundary">材料已整理 ≠ 已掌握<br>当前页面不运行 DPDK / RDMA</p>
+    </aside>
+    <main id="lesson" tabindex="-1">
+      <div class="chapter-meta"><span id="chapter-number"></span><span id="chapter-status"></span></div>
+      <h1 id="chapter-title"></h1>
+      <p class="question" id="question"></p>
+      <div class="example"><strong>固定示例</strong><p id="example"></p></div>
+      <figure class="path-figure"><canvas id="path" role="img" aria-label="本节数据路径"></canvas><figcaption id="path-text"></figcaption></figure>
+      <div class="lesson-toolbar"><div class="segmented" role="group" aria-label="阅读模式"><button id="mode-step" aria-pressed="true">逐步走读</button><button id="mode-all" aria-pressed="false">连续阅读</button></div><span id="step-count"></span></div>
+      <section id="single-step" aria-live="polite"></section>
+      <section id="all-steps" hidden></section>
+      <nav class="pager" aria-label="步骤导航"><button id="previous"><i data-lucide="arrow-left"></i>上一步</button><button id="next">下一步<i data-lucide="arrow-right"></i></button></nav>
+      <section class="scope"><h2>实现边界</h2><p id="scope"></p></section>
+      <section class="experiment"><h2>实验与证据</h2><p id="experiment-note"></p><pre><code id="commands"></code></pre><p id="expected"></p><div id="evidence-links"></div></section>
+      <section class="recall"><h2>停下来，自己讲一遍</h2><div id="quiz"></div></section>
+      <footer><span id="next-chapter"></span><p>源码来自当前工作区；行号和快照由构建更新，实验结果以测试记录为准</p></footer>
+    </main>
+  </div>
+  <noscript>请启用 JavaScript 读取交互章节；原始讲解保存在同目录 chapters.json</noscript>
+  <script id="lesson-data" type="application/json">__DATA__</script>
+  <script src="__ASSETS__/vendor/lucide.min.js"></script>
+  <script src="__ASSETS__/reader.js"></script>
+</body>
+</html>

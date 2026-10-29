@@ -1,0 +1,39 @@
+{
+  "sources": [
+    {
+      "file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/app/gateway_integrated_client.c",
+      "sha256": "0f624000fbe19768155ae717f59deb053f2ae5c1e3878ba1926e4fa714fcdc57"
+    },
+    {
+      "file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/include/gateway_contract.h",
+      "sha256": "e54f1e28c160a03a3aede6d77738518e215c1cce6d20997f09dbea2fac667671"
+    },
+    {
+      "file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_contract.c",
+      "sha256": "631ff3245c6ca69d3912bd0df6e4b932b472ad95dd71cffd7c5fbe88d6b4ddad"
+    },
+    {
+      "file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_ingress.c",
+      "sha256": "459fd1b9bdb913a2b302c7c70334e00f90388d9c31bde32ea6678865242950de"
+    },
+    {
+      "file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_rdma_backend.c",
+      "sha256": "286ce5890e3339dc90e7a29a238913ec08f178959a4f27bb70e4f63a018049e6"
+    },
+    {
+      "file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c",
+      "sha256": "5c33ded2d6300c6b34950123644768f7af7c0e7aa43525e06c78d6cd28593b3f"
+    },
+    {
+      "file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/phase4_e2e_test.sh",
+      "sha256": "ba81c608a98c86d7e3b85026617207ec54918fa2edf85a125805a70575a531c4"
+    },
+    {
+      "file": "linux-driver-lab/track-rdma-core/project-rdma-one-sided-kv/src/rdma_context.c",
+      "sha256": "3e428dd91d74edd878028a0682185886ed2001161a5f417596c0e81d99e1cbce"
+    }
+  ],
+  "chapters": 3,
+  "steps": 14,
+  "progress_sha256": "ab867239ca4248b97b24b8f970f1408e173a38abb93133ce245737d1bd67dceb"
+}

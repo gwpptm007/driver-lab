@@ -132,6 +132,7 @@ void gateway_ring_init(struct gateway_request_ring *ring)
     atomic_init(&ring->consumer, 0);
 }
 
+/* 只允许一个 producer，atomic 不会自动解决多人抢同一槽的问题 */
 int gateway_ring_enqueue(struct gateway_request_ring *ring,
                          const struct gateway_request *request)
 {
@@ -143,7 +144,7 @@ int gateway_ring_enqueue(struct gateway_request_ring *ring,
     if (producer - consumer >= GATEWAY_RING_CAPACITY)
         return -ENOSPC;
     ring->entries[producer % GATEWAY_RING_CAPACITY] = *request;
-    /* release 保证 descriptor 内容先于 producer 索引对 consumer 可见。 */
+    /* release 让 worker 能看到此前写好的 descriptor 和 payload */
     atomic_store_explicit(&ring->producer, producer + 1,
                           memory_order_release);
     return 0;
@@ -159,6 +160,7 @@ int gateway_ring_dequeue(struct gateway_request_ring *ring,
 
     if (consumer == producer)
         return -ENOENT;
+    /* 归还的是 ring 位置，staging 还要等 WRITE 完成 */
     *request = ring->entries[consumer % GATEWAY_RING_CAPACITY];
     atomic_store_explicit(&ring->consumer, consumer + 1,
                           memory_order_release);
@@ -193,6 +195,7 @@ int gateway_slot_prepare(struct gateway_slot_pool *pool, uint32_t slot_id,
     if (slot->generation == 0)
         slot->generation = 1;
     slot->payload_len = payload_len;
+    /* READY 只表示占好位置，payload 随后填写并通过 ring 发布 */
     atomic_store_explicit(&slot->phase, GATEWAY_SLOT_READY,
                           memory_order_release);
     *generation = slot->generation;
@@ -223,6 +226,7 @@ int gateway_slot_prepare_next(struct gateway_slot_pool *pool, uint32_t *cursor,
     return -ENOSPC;
 }
 
+/* 只能取消尚未入队的请求，不能撤回 worker 已经可能取走的任务 */
 int gateway_slot_cancel_ready(struct gateway_slot_pool *pool, uint32_t slot_id,
                               uint32_t generation)
 {
@@ -271,13 +275,14 @@ int gateway_slot_complete(struct gateway_slot_pool *pool, uint32_t slot_id,
         slot->generation != generation)
         return -ESTALE;
 
-    /* completion 匹配当前 generation 后才能重新开放 slot。 */
+    /* 调用者先确认 WRITE 完成；这里只检查本轮身份，再归还 slot */
     slot->payload_len = 0;
     atomic_store_explicit(&slot->phase, GATEWAY_SLOT_FREE,
                           memory_order_release);
     return 0;
 }
 
+/* 运行时只是逐槽采样，最终检查要等 worker 退出 */
 uint32_t gateway_slot_count_phase(const struct gateway_slot_pool *pool,
                                   enum gateway_slot_phase phase)
 {

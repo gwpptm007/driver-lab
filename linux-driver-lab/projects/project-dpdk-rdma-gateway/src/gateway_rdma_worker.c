@@ -20,6 +20,10 @@ void gateway_rdma_worker_stop(struct gateway_rdma_worker *worker)
     atomic_store_explicit(&worker->stop, 1, memory_order_release);
 }
 
+/*
+ * 借用主线程的资源，join 后才能释放
+ * 每次 WRITE 都等 CQE，不并行发送，也不自动重试
+ */
 void *gateway_rdma_worker_run(void *argument)
 {
     struct gateway_rdma_worker *worker = argument;
@@ -30,7 +34,10 @@ void *gateway_rdma_worker_run(void *argument)
                                        &request);
 
         if (ret == -ENOENT) {
-            /* stop 后仍先确认 ring 为空，避免退出时丢掉已发布 descriptor。 */
+            /*
+             * 读空后若刚好又入队并 stop，这里可能提前退出
+             * 待修复：看到 stop 后复查 ring，并补对应时序测试
+             */
             if (atomic_load_explicit(&worker->stop, memory_order_acquire))
                 break;
             sched_yield();
@@ -51,6 +58,7 @@ void *gateway_rdma_worker_run(void *argument)
             gateway_slot_complete(&worker->ingress->slot_pool,
                                   request.slot_id,
                                   request.generation) != 0) {
+            /* 失败时不假装完成，留给主线程报错和清理 */
             worker->stats.errors++;
             break;
         }

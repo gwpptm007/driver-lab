@@ -1,5 +1,7 @@
 # 网络加速作品集：知识基础导航
 
+概念复习后，进入 [HTML 证据走读](../learning/index.html)，练习从一句成果描述反查实现、测试和环境边界。
+
 这组文档不是新的 benchmark，也不替代各 track 的实验记录。它把 kernel netdev、XDP/AF_XDP、DPDK、eBPF、RDMA 和 SmartNIC/DPU 放在同一组工程问题中理解：
 
 ~~~

@@ -37,7 +37,10 @@ struct gateway_staging_slot {
     _Alignas(64) uint8_t payload[GATEWAY_MAX_PAYLOAD];
 };
 
-/* 单 producer / 单 consumer ring；单调计数器避免浪费一个数组槽位。 */
+/*
+ * 单生产者、单消费者；计数器差值判断满，取模定位数组位置
+ * ring 存取货单，staging 存数据，二者分别回收
+ */
 struct gateway_request_ring {
     struct gateway_request entries[GATEWAY_RING_CAPACITY];
     _Atomic uint32_t producer;
@@ -50,6 +53,7 @@ enum gateway_slot_phase {
     GATEWAY_SLOT_INFLIGHT,
 };
 
+/* generation 区分 slot 的使用轮次，32 位回绕后会重复 */
 struct gateway_slot_meta {
     uint32_t generation;
     uint16_t payload_len;

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>linux-driver-lab/projects/project-dpdk-rdma-gateway/include/gateway_contract.h · 源码</title><link rel="stylesheet" href="../../../../learning-tools/reader.css">
+</head><body class="source-page"><header><a href="../index.html">返回学习页</a>
+<h1>linux-driver-lab/projects/project-dpdk-rdma-gateway/include/gateway_contract.h</h1><p>当前源码快照 · SHA256 e54f1e28c160a03a3aede6d77738518e215c1cce6d20997f09dbea2fac667671</p></header>
+<main><pre class="source-list"><span class="source-line" id="L1"><a href="#L1">1</a><code>#ifndef GATEWAY_CONTRACT_H</code></span>
+<span class="source-line" id="L2"><a href="#L2">2</a><code>#define GATEWAY_CONTRACT_H</code></span>
+<span class="source-line" id="L3"><a href="#L3">3</a><code></code></span>
+<span class="source-line" id="L4"><a href="#L4">4</a><code>#include &lt;stdatomic.h&gt;</code></span>
+<span class="source-line" id="L5"><a href="#L5">5</a><code>#include &lt;stddef.h&gt;</code></span>
+<span class="source-line" id="L6"><a href="#L6">6</a><code>#include &lt;stdint.h&gt;</code></span>
+<span class="source-line" id="L7"><a href="#L7">7</a><code></code></span>
+<span class="source-line" id="L8"><a href="#L8">8</a><code>#define GATEWAY_WIRE_MAGIC 0x44524757U</code></span>
+<span class="source-line" id="L9"><a href="#L9">9</a><code>#define GATEWAY_WIRE_VERSION 1U</code></span>
+<span class="source-line" id="L10"><a href="#L10">10</a><code>#define GATEWAY_WIRE_HEADER_SIZE 40U</code></span>
+<span class="source-line" id="L11"><a href="#L11">11</a><code>#define GATEWAY_MAX_PAYLOAD 2048U</code></span>
+<span class="source-line" id="L12"><a href="#L12">12</a><code>#define GATEWAY_RING_CAPACITY 64U</code></span>
+<span class="source-line" id="L13"><a href="#L13">13</a><code>#define GATEWAY_SLOT_COUNT 64U</code></span>
+<span class="source-line" id="L14"><a href="#L14">14</a><code></code></span>
+<span class="source-line" id="L15"><a href="#L15">15</a><code>enum gateway_opcode {</code></span>
+<span class="source-line" id="L16"><a href="#L16">16</a><code>    GATEWAY_OP_RDMA_WRITE = 1,</code></span>
+<span class="source-line" id="L17"><a href="#L17">17</a><code>};</code></span>
+<span class="source-line" id="L18"><a href="#L18">18</a><code></code></span>
+<span class="source-line" id="L19"><a href="#L19">19</a><code>/*</code></span>
+<span class="source-line" id="L20"><a href="#L20">20</a><code> * DPDK producer 与 RDMA consumer 之间只传固定 32 字节描述符。</code></span>
+<span class="source-line" id="L21"><a href="#L21">21</a><code> * slot_id 是本地 staging 索引，不进入远端 wire header。</code></span>
+<span class="source-line" id="L22"><a href="#L22">22</a><code> */</code></span>
+<span class="source-line" id="L23"><a href="#L23">23</a><code>struct gateway_request {</code></span>
+<span class="source-line" id="L24"><a href="#L24">24</a><code>    uint64_t request_id;</code></span>
+<span class="source-line" id="L25"><a href="#L25">25</a><code>    uint64_t flow_hash;</code></span>
+<span class="source-line" id="L26"><a href="#L26">26</a><code>    uint32_t slot_id;</code></span>
+<span class="source-line" id="L27"><a href="#L27">27</a><code>    uint32_t generation;</code></span>
+<span class="source-line" id="L28"><a href="#L28">28</a><code>    uint16_t payload_len;</code></span>
+<span class="source-line" id="L29"><a href="#L29">29</a><code>    uint16_t ingress_port;</code></span>
+<span class="source-line" id="L30"><a href="#L30">30</a><code>    uint16_t rx_queue;</code></span>
+<span class="source-line" id="L31"><a href="#L31">31</a><code>    uint8_t opcode;</code></span>
+<span class="source-line" id="L32"><a href="#L32">32</a><code>    uint8_t flags;</code></span>
+<span class="source-line" id="L33"><a href="#L33">33</a><code>};</code></span>
+<span class="source-line" id="L34"><a href="#L34">34</a><code></code></span>
+<span class="source-line" id="L35"><a href="#L35">35</a><code>/* 每个 slot 独占一个标准 MTU 级 payload，并按 cache line 对齐。 */</code></span>
+<span class="source-line" id="L36"><a href="#L36">36</a><code>struct gateway_staging_slot {</code></span>
+<span class="source-line" id="L37"><a href="#L37">37</a><code>    _Alignas(64) uint8_t payload[GATEWAY_MAX_PAYLOAD];</code></span>
+<span class="source-line" id="L38"><a href="#L38">38</a><code>};</code></span>
+<span class="source-line" id="L39"><a href="#L39">39</a><code></code></span>
+<span class="source-line" id="L40"><a href="#L40">40</a><code>/*</code></span>
+<span class="source-line" id="L41"><a href="#L41">41</a><code> * 单生产者、单消费者；计数器差值判断满，取模定位数组位置</code></span>
+<span class="source-line" id="L42"><a href="#L42">42</a><code> * ring 存取货单，staging 存数据，二者分别回收</code></span>
+<span class="source-line" id="L43"><a href="#L43">43</a><code> */</code></span>
+<span class="source-line" id="L44"><a href="#L44">44</a><code>struct gateway_request_ring {</code></span>
+<span class="source-line" id="L45"><a href="#L45">45</a><code>    struct gateway_request entries[GATEWAY_RING_CAPACITY];</code></span>
+<span class="source-line" id="L46"><a href="#L46">46</a><code>    _Atomic uint32_t producer;</code></span>
+<span class="source-line" id="L47"><a href="#L47">47</a><code>    _Atomic uint32_t consumer;</code></span>
+<span class="source-line" id="L48"><a href="#L48">48</a><code>};</code></span>
+<span class="source-line" id="L49"><a href="#L49">49</a><code></code></span>
+<span class="source-line" id="L50"><a href="#L50">50</a><code>enum gateway_slot_phase {</code></span>
+<span class="source-line" id="L51"><a href="#L51">51</a><code>    GATEWAY_SLOT_FREE = 0,</code></span>
+<span class="source-line" id="L52"><a href="#L52">52</a><code>    GATEWAY_SLOT_READY,</code></span>
+<span class="source-line" id="L53"><a href="#L53">53</a><code>    GATEWAY_SLOT_INFLIGHT,</code></span>
+<span class="source-line" id="L54"><a href="#L54">54</a><code>};</code></span>
+<span class="source-line" id="L55"><a href="#L55">55</a><code></code></span>
+<span class="source-line" id="L56"><a href="#L56">56</a><code>/* generation 区分 slot 的使用轮次，32 位回绕后会重复 */</code></span>
+<span class="source-line" id="L57"><a href="#L57">57</a><code>struct gateway_slot_meta {</code></span>
+<span class="source-line" id="L58"><a href="#L58">58</a><code>    uint32_t generation;</code></span>
+<span class="source-line" id="L59"><a href="#L59">59</a><code>    uint16_t payload_len;</code></span>
+<span class="source-line" id="L60"><a href="#L60">60</a><code>    _Atomic uint8_t phase;</code></span>
+<span class="source-line" id="L61"><a href="#L61">61</a><code>};</code></span>
+<span class="source-line" id="L62"><a href="#L62">62</a><code></code></span>
+<span class="source-line" id="L63"><a href="#L63">63</a><code>struct gateway_slot_pool {</code></span>
+<span class="source-line" id="L64"><a href="#L64">64</a><code>    struct gateway_slot_meta slots[GATEWAY_SLOT_COUNT];</code></span>
+<span class="source-line" id="L65"><a href="#L65">65</a><code>};</code></span>
+<span class="source-line" id="L66"><a href="#L66">66</a><code></code></span>
+<span class="source-line" id="L67"><a href="#L67">67</a><code>int gateway_request_validate(const struct gateway_request *request);</code></span>
+<span class="source-line" id="L68"><a href="#L68">68</a><code>int gateway_wire_encode(const struct gateway_request *request,</code></span>
+<span class="source-line" id="L69"><a href="#L69">69</a><code>                        uint8_t *output, size_t output_size);</code></span>
+<span class="source-line" id="L70"><a href="#L70">70</a><code>int gateway_wire_decode(const uint8_t *input, size_t input_size,</code></span>
+<span class="source-line" id="L71"><a href="#L71">71</a><code>                        struct gateway_request *request);</code></span>
+<span class="source-line" id="L72"><a href="#L72">72</a><code></code></span>
+<span class="source-line" id="L73"><a href="#L73">73</a><code>void gateway_ring_init(struct gateway_request_ring *ring);</code></span>
+<span class="source-line" id="L74"><a href="#L74">74</a><code>int gateway_ring_enqueue(struct gateway_request_ring *ring,</code></span>
+<span class="source-line" id="L75"><a href="#L75">75</a><code>                         const struct gateway_request *request);</code></span>
+<span class="source-line" id="L76"><a href="#L76">76</a><code>int gateway_ring_dequeue(struct gateway_request_ring *ring,</code></span>
+<span class="source-line" id="L77"><a href="#L77">77</a><code>                         struct gateway_request *request);</code></span>
+<span class="source-line" id="L78"><a href="#L78">78</a><code></code></span>
+<span class="source-line" id="L79"><a href="#L79">79</a><code>void gateway_slot_pool_init(struct gateway_slot_pool *pool);</code></span>
+<span class="source-line" id="L80"><a href="#L80">80</a><code>int gateway_slot_prepare(struct gateway_slot_pool *pool, uint32_t slot_id,</code></span>
+<span class="source-line" id="L81"><a href="#L81">81</a><code>                         uint16_t payload_len, uint32_t *generation);</code></span>
+<span class="source-line" id="L82"><a href="#L82">82</a><code>int gateway_slot_prepare_next(struct gateway_slot_pool *pool, uint32_t *cursor,</code></span>
+<span class="source-line" id="L83"><a href="#L83">83</a><code>                              uint16_t payload_len, uint32_t *slot_id,</code></span>
+<span class="source-line" id="L84"><a href="#L84">84</a><code>                              uint32_t *generation);</code></span>
+<span class="source-line" id="L85"><a href="#L85">85</a><code>int gateway_slot_cancel_ready(struct gateway_slot_pool *pool, uint32_t slot_id,</code></span>
+<span class="source-line" id="L86"><a href="#L86">86</a><code>                              uint32_t generation);</code></span>
+<span class="source-line" id="L87"><a href="#L87">87</a><code>int gateway_slot_mark_inflight(struct gateway_slot_pool *pool,</code></span>
+<span class="source-line" id="L88"><a href="#L88">88</a><code>                               uint32_t slot_id, uint32_t generation);</code></span>
+<span class="source-line" id="L89"><a href="#L89">89</a><code>int gateway_slot_complete(struct gateway_slot_pool *pool, uint32_t slot_id,</code></span>
+<span class="source-line" id="L90"><a href="#L90">90</a><code>                          uint32_t generation);</code></span>
+<span class="source-line" id="L91"><a href="#L91">91</a><code>uint32_t gateway_slot_count_phase(const struct gateway_slot_pool *pool,</code></span>
+<span class="source-line" id="L92"><a href="#L92">92</a><code>                                  enum gateway_slot_phase phase);</code></span>
+<span class="source-line" id="L93"><a href="#L93">93</a><code></code></span>
+<span class="source-line" id="L94"><a href="#L94">94</a><code>#endif</code></span></pre></main></body></html>

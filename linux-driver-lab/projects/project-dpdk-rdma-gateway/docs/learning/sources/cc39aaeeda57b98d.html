@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>linux-driver-lab/projects/project-dpdk-rdma-gateway/app/gateway_integrated_client.c · 源码</title><link rel="stylesheet" href="../../../../learning-tools/reader.css">
+</head><body class="source-page"><header><a href="../index.html">返回学习页</a>
+<h1>linux-driver-lab/projects/project-dpdk-rdma-gateway/app/gateway_integrated_client.c</h1><p>当前源码快照 · SHA256 0f624000fbe19768155ae717f59deb053f2ae5c1e3878ba1926e4fa714fcdc57</p></header>
+<main><pre class="source-list"><span class="source-line" id="L1"><a href="#L1">1</a><code>#include &quot;gateway_ingress.h&quot;</code></span>
+<span class="source-line" id="L2"><a href="#L2">2</a><code>#include &quot;gateway_rdma_backend.h&quot;</code></span>
+<span class="source-line" id="L3"><a href="#L3">3</a><code>#include &quot;gateway_rdma_worker.h&quot;</code></span>
+<span class="source-line" id="L4"><a href="#L4">4</a><code></code></span>
+<span class="source-line" id="L5"><a href="#L5">5</a><code>#include &lt;inttypes.h&gt;</code></span>
+<span class="source-line" id="L6"><a href="#L6">6</a><code>#include &lt;pthread.h&gt;</code></span>
+<span class="source-line" id="L7"><a href="#L7">7</a><code>#include &lt;stdio.h&gt;</code></span>
+<span class="source-line" id="L8"><a href="#L8">8</a><code>#include &lt;stdlib.h&gt;</code></span>
+<span class="source-line" id="L9"><a href="#L9">9</a><code>#include &lt;string.h&gt;</code></span>
+<span class="source-line" id="L10"><a href="#L10">10</a><code></code></span>
+<span class="source-line" id="L11"><a href="#L11">11</a><code>#include &lt;rte_eal.h&gt;</code></span>
+<span class="source-line" id="L12"><a href="#L12">12</a><code>#include &lt;rte_ethdev.h&gt;</code></span>
+<span class="source-line" id="L13"><a href="#L13">13</a><code>#include &lt;rte_mbuf.h&gt;</code></span>
+<span class="source-line" id="L14"><a href="#L14">14</a><code></code></span>
+<span class="source-line" id="L15"><a href="#L15">15</a><code>#define GATEWAY_E2E_BURST 32U</code></span>
+<span class="source-line" id="L16"><a href="#L16">16</a><code>#define GATEWAY_E2E_NB_MBUF 8192U</code></span>
+<span class="source-line" id="L17"><a href="#L17">17</a><code>#define GATEWAY_E2E_MBUF_CACHE 250U</code></span>
+<span class="source-line" id="L18"><a href="#L18">18</a><code>#define GATEWAY_E2E_IDLE_POLLS 100000U</code></span>
+<span class="source-line" id="L19"><a href="#L19">19</a><code></code></span>
+<span class="source-line" id="L20"><a href="#L20">20</a><code>struct gateway_e2e_config {</code></span>
+<span class="source-line" id="L21"><a href="#L21">21</a><code>    struct rdma_cs_options rdma;</code></span>
+<span class="source-line" id="L22"><a href="#L22">22</a><code>    uint32_t expected_packets;</code></span>
+<span class="source-line" id="L23"><a href="#L23">23</a><code>};</code></span>
+<span class="source-line" id="L24"><a href="#L24">24</a><code></code></span>
+<span class="source-line" id="L25"><a href="#L25">25</a><code>static int setup_rx_port(uint16_t port_id, struct rte_mempool *pool)</code></span>
+<span class="source-line" id="L26"><a href="#L26">26</a><code>{</code></span>
+<span class="source-line" id="L27"><a href="#L27">27</a><code>    struct rte_eth_conf config;</code></span>
+<span class="source-line" id="L28"><a href="#L28">28</a><code>    uint16_t rx_desc = 1024;</code></span>
+<span class="source-line" id="L29"><a href="#L29">29</a><code>    int ret;</code></span>
+<span class="source-line" id="L30"><a href="#L30">30</a><code></code></span>
+<span class="source-line" id="L31"><a href="#L31">31</a><code>    memset(&amp;config, 0, sizeof(config));</code></span>
+<span class="source-line" id="L32"><a href="#L32">32</a><code>    config.rxmode.mq_mode = RTE_ETH_MQ_RX_NONE;</code></span>
+<span class="source-line" id="L33"><a href="#L33">33</a><code>    ret = rte_eth_dev_configure(port_id, 1, 0, &amp;config);</code></span>
+<span class="source-line" id="L34"><a href="#L34">34</a><code>    if (ret &lt; 0)</code></span>
+<span class="source-line" id="L35"><a href="#L35">35</a><code>        return ret;</code></span>
+<span class="source-line" id="L36"><a href="#L36">36</a><code>    ret = rte_eth_dev_adjust_nb_rx_tx_desc(port_id, &amp;rx_desc, NULL);</code></span>
+<span class="source-line" id="L37"><a href="#L37">37</a><code>    if (ret &lt; 0)</code></span>
+<span class="source-line" id="L38"><a href="#L38">38</a><code>        return ret;</code></span>
+<span class="source-line" id="L39"><a href="#L39">39</a><code>    ret = rte_eth_rx_queue_setup(port_id, 0, rx_desc,</code></span>
+<span class="source-line" id="L40"><a href="#L40">40</a><code>                                 rte_eth_dev_socket_id(port_id), NULL, pool);</code></span>
+<span class="source-line" id="L41"><a href="#L41">41</a><code>    if (ret &lt; 0)</code></span>
+<span class="source-line" id="L42"><a href="#L42">42</a><code>        return ret;</code></span>
+<span class="source-line" id="L43"><a href="#L43">43</a><code>    return rte_eth_dev_start(port_id);</code></span>
+<span class="source-line" id="L44"><a href="#L44">44</a><code>}</code></span>
+<span class="source-line" id="L45"><a href="#L45">45</a><code></code></span>
+<span class="source-line" id="L46"><a href="#L46">46</a><code>static int parse_app_args(int argc, char **argv,</code></span>
+<span class="source-line" id="L47"><a href="#L47">47</a><code>                          struct gateway_e2e_config *config)</code></span>
+<span class="source-line" id="L48"><a href="#L48">48</a><code>{</code></span>
+<span class="source-line" id="L49"><a href="#L49">49</a><code>    int index;</code></span>
+<span class="source-line" id="L50"><a href="#L50">50</a><code></code></span>
+<span class="source-line" id="L51"><a href="#L51">51</a><code>    rdma_cs_options_init(&amp;config-&gt;rdma);</code></span>
+<span class="source-line" id="L52"><a href="#L52">52</a><code>    config-&gt;expected_packets = 64;</code></span>
+<span class="source-line" id="L53"><a href="#L53">53</a><code>    for (index = 1; index &lt; argc; index += 2) {</code></span>
+<span class="source-line" id="L54"><a href="#L54">54</a><code>        if (index + 1 &gt;= argc)</code></span>
+<span class="source-line" id="L55"><a href="#L55">55</a><code>            return -1;</code></span>
+<span class="source-line" id="L56"><a href="#L56">56</a><code>        if (strcmp(argv[index], &quot;--expected-packets&quot;) == 0)</code></span>
+<span class="source-line" id="L57"><a href="#L57">57</a><code>            config-&gt;expected_packets = (uint32_t)strtoul(argv[index + 1],</code></span>
+<span class="source-line" id="L58"><a href="#L58">58</a><code>                                                         NULL, 10);</code></span>
+<span class="source-line" id="L59"><a href="#L59">59</a><code>        else if (strcmp(argv[index], &quot;--server&quot;) == 0)</code></span>
+<span class="source-line" id="L60"><a href="#L60">60</a><code>            config-&gt;rdma.server_addr = argv[index + 1];</code></span>
+<span class="source-line" id="L61"><a href="#L61">61</a><code>        else if (strcmp(argv[index], &quot;--port&quot;) == 0)</code></span>
+<span class="source-line" id="L62"><a href="#L62">62</a><code>            config-&gt;rdma.tcp_port = argv[index + 1];</code></span>
+<span class="source-line" id="L63"><a href="#L63">63</a><code>        else if (strcmp(argv[index], &quot;--device&quot;) == 0)</code></span>
+<span class="source-line" id="L64"><a href="#L64">64</a><code>            config-&gt;rdma.device_name = argv[index + 1];</code></span>
+<span class="source-line" id="L65"><a href="#L65">65</a><code>        else if (strcmp(argv[index], &quot;--ib-port&quot;) == 0)</code></span>
+<span class="source-line" id="L66"><a href="#L66">66</a><code>            config-&gt;rdma.ib_port = atoi(argv[index + 1]);</code></span>
+<span class="source-line" id="L67"><a href="#L67">67</a><code>        else if (strcmp(argv[index], &quot;--gid-index&quot;) == 0)</code></span>
+<span class="source-line" id="L68"><a href="#L68">68</a><code>            config-&gt;rdma.gid_index = atoi(argv[index + 1]);</code></span>
+<span class="source-line" id="L69"><a href="#L69">69</a><code>        else</code></span>
+<span class="source-line" id="L70"><a href="#L70">70</a><code>            return -1;</code></span>
+<span class="source-line" id="L71"><a href="#L71">71</a><code>    }</code></span>
+<span class="source-line" id="L72"><a href="#L72">72</a><code>    return config-&gt;expected_packets == 64 ? 0 : -1;</code></span>
+<span class="source-line" id="L73"><a href="#L73">73</a><code>}</code></span>
+<span class="source-line" id="L74"><a href="#L74">74</a><code></code></span>
+<span class="source-line" id="L75"><a href="#L75">75</a><code>int main(int argc, char **argv)</code></span>
+<span class="source-line" id="L76"><a href="#L76">76</a><code>{</code></span>
+<span class="source-line" id="L77"><a href="#L77">77</a><code>    struct gateway_ingress_context *ingress = NULL;</code></span>
+<span class="source-line" id="L78"><a href="#L78">78</a><code>    struct gateway_rdma_backend backend;</code></span>
+<span class="source-line" id="L79"><a href="#L79">79</a><code>    struct gateway_rdma_worker worker;</code></span>
+<span class="source-line" id="L80"><a href="#L80">80</a><code>    struct gateway_e2e_config config;</code></span>
+<span class="source-line" id="L81"><a href="#L81">81</a><code>    struct rte_mempool *pool = NULL;</code></span>
+<span class="source-line" id="L82"><a href="#L82">82</a><code>    struct rte_mbuf *packets[GATEWAY_E2E_BURST];</code></span>
+<span class="source-line" id="L83"><a href="#L83">83</a><code>    pthread_t worker_thread;</code></span>
+<span class="source-line" id="L84"><a href="#L84">84</a><code>    char line[RDMA_CS_LINE_SIZE];</code></span>
+<span class="source-line" id="L85"><a href="#L85">85</a><code>    uint32_t idle_polls = 0;</code></span>
+<span class="source-line" id="L86"><a href="#L86">86</a><code>    uint32_t active_slots;</code></span>
+<span class="source-line" id="L87"><a href="#L87">87</a><code>    uint16_t port_id = 0;</code></span>
+<span class="source-line" id="L88"><a href="#L88">88</a><code>    int control_fd = -1;</code></span>
+<span class="source-line" id="L89"><a href="#L89">89</a><code>    int worker_started = 0;</code></span>
+<span class="source-line" id="L90"><a href="#L90">90</a><code>    int eal_args;</code></span>
+<span class="source-line" id="L91"><a href="#L91">91</a><code>    int rc = EXIT_FAILURE;</code></span>
+<span class="source-line" id="L92"><a href="#L92">92</a><code></code></span>
+<span class="source-line" id="L93"><a href="#L93">93</a><code>    memset(&amp;backend, 0, sizeof(backend));</code></span>
+<span class="source-line" id="L94"><a href="#L94">94</a><code>    eal_args = rte_eal_init(argc, argv);</code></span>
+<span class="source-line" id="L95"><a href="#L95">95</a><code>    if (eal_args &lt; 0)</code></span>
+<span class="source-line" id="L96"><a href="#L96">96</a><code>        return EXIT_FAILURE;</code></span>
+<span class="source-line" id="L97"><a href="#L97">97</a><code>    argc -= eal_args;</code></span>
+<span class="source-line" id="L98"><a href="#L98">98</a><code>    argv += eal_args;</code></span>
+<span class="source-line" id="L99"><a href="#L99">99</a><code>    if (parse_app_args(argc, argv, &amp;config) != 0 ||</code></span>
+<span class="source-line" id="L100"><a href="#L100">100</a><code>        rte_eth_dev_count_avail() &lt; 1)</code></span>
+<span class="source-line" id="L101"><a href="#L101">101</a><code>        goto out;</code></span>
+<span class="source-line" id="L102"><a href="#L102">102</a><code></code></span>
+<span class="source-line" id="L103"><a href="#L103">103</a><code>    ingress = calloc(1, sizeof(*ingress));</code></span>
+<span class="source-line" id="L104"><a href="#L104">104</a><code>    pool = rte_pktmbuf_pool_create(&quot;gateway_e2e_pool&quot;, GATEWAY_E2E_NB_MBUF,</code></span>
+<span class="source-line" id="L105"><a href="#L105">105</a><code>                                   GATEWAY_E2E_MBUF_CACHE, 0,</code></span>
+<span class="source-line" id="L106"><a href="#L106">106</a><code>                                   RTE_MBUF_DEFAULT_BUF_SIZE, rte_socket_id());</code></span>
+<span class="source-line" id="L107"><a href="#L107">107</a><code>    if (ingress == NULL || pool == NULL ||</code></span>
+<span class="source-line" id="L108"><a href="#L108">108</a><code>        setup_rx_port(port_id, pool) &lt; 0)</code></span>
+<span class="source-line" id="L109"><a href="#L109">109</a><code>        goto out;</code></span>
+<span class="source-line" id="L110"><a href="#L110">110</a><code>    gateway_ingress_init(ingress);</code></span>
+<span class="source-line" id="L111"><a href="#L111">111</a><code></code></span>
+<span class="source-line" id="L112"><a href="#L112">112</a><code>    if (gateway_rdma_backend_create(&amp;backend, &amp;config.rdma,</code></span>
+<span class="source-line" id="L113"><a href="#L113">113</a><code>                                    RDMA_CS_ROLE_CLIENT, 0x45678U) != 0)</code></span>
+<span class="source-line" id="L114"><a href="#L114">114</a><code>        goto out;</code></span>
+<span class="source-line" id="L115"><a href="#L115">115</a><code>    control_fd = rdma_cs_tcp_connect(config.rdma.server_addr,</code></span>
+<span class="source-line" id="L116"><a href="#L116">116</a><code>                                     config.rdma.tcp_port);</code></span>
+<span class="source-line" id="L117"><a href="#L117">117</a><code>    if (control_fd &lt; 0 ||</code></span>
+<span class="source-line" id="L118"><a href="#L118">118</a><code>        gateway_rdma_backend_connect(&amp;backend, control_fd) != 0)</code></span>
+<span class="source-line" id="L119"><a href="#L119">119</a><code>        goto out;</code></span>
+<span class="source-line" id="L120"><a href="#L120">120</a><code>    puts(&quot;GATEWAY_E2E_QP_RTS_PASS&quot;);</code></span>
+<span class="source-line" id="L121"><a href="#L121">121</a><code></code></span>
+<span class="source-line" id="L122"><a href="#L122">122</a><code>    /* 建连后由 worker 独占 QP/CQ，主线程只负责入队 */</code></span>
+<span class="source-line" id="L123"><a href="#L123">123</a><code>    gateway_rdma_worker_init(&amp;worker, ingress, &amp;backend);</code></span>
+<span class="source-line" id="L124"><a href="#L124">124</a><code>    if (pthread_create(&amp;worker_thread, NULL, gateway_rdma_worker_run,</code></span>
+<span class="source-line" id="L125"><a href="#L125">125</a><code>                       &amp;worker) != 0)</code></span>
+<span class="source-line" id="L126"><a href="#L126">126</a><code>        goto out;</code></span>
+<span class="source-line" id="L127"><a href="#L127">127</a><code>    worker_started = 1;</code></span>
+<span class="source-line" id="L128"><a href="#L128">128</a><code></code></span>
+<span class="source-line" id="L129"><a href="#L129">129</a><code>    while (ingress-&gt;stats.rx_packets &lt; config.expected_packets &amp;&amp;</code></span>
+<span class="source-line" id="L130"><a href="#L130">130</a><code>           idle_polls &lt; GATEWAY_E2E_IDLE_POLLS) {</code></span>
+<span class="source-line" id="L131"><a href="#L131">131</a><code>        uint16_t count = rte_eth_rx_burst(port_id, 0, packets,</code></span>
+<span class="source-line" id="L132"><a href="#L132">132</a><code>                                          GATEWAY_E2E_BURST);</code></span>
+<span class="source-line" id="L133"><a href="#L133">133</a><code>        uint16_t index;</code></span>
+<span class="source-line" id="L134"><a href="#L134">134</a><code></code></span>
+<span class="source-line" id="L135"><a href="#L135">135</a><code>        if (count == 0) {</code></span>
+<span class="source-line" id="L136"><a href="#L136">136</a><code>            idle_polls++;</code></span>
+<span class="source-line" id="L137"><a href="#L137">137</a><code>            continue;</code></span>
+<span class="source-line" id="L138"><a href="#L138">138</a><code>        }</code></span>
+<span class="source-line" id="L139"><a href="#L139">139</a><code>        idle_polls = 0;</code></span>
+<span class="source-line" id="L140"><a href="#L140">140</a><code>        for (index = 0; index &lt; count; ++index) {</code></span>
+<span class="source-line" id="L141"><a href="#L141">141</a><code>            gateway_ingress_process(ingress, packets[index], port_id, 0);</code></span>
+<span class="source-line" id="L142"><a href="#L142">142</a><code>            /* 成功时 payload 已复制，丢弃时也要归还 mbuf */</code></span>
+<span class="source-line" id="L143"><a href="#L143">143</a><code>            rte_pktmbuf_free(packets[index]);</code></span>
+<span class="source-line" id="L144"><a href="#L144">144</a><code>        }</code></span>
+<span class="source-line" id="L145"><a href="#L145">145</a><code>    }</code></span>
+<span class="source-line" id="L146"><a href="#L146">146</a><code></code></span>
+<span class="source-line" id="L147"><a href="#L147">147</a><code>    /*</code></span>
+<span class="source-line" id="L148"><a href="#L148">148</a><code>     * 停止入队后等待 worker 退出，再读统计</code></span>
+<span class="source-line" id="L149"><a href="#L149">149</a><code>     * join 不代表全部成功，还要检查完成数、错误数和剩余 slot</code></span>
+<span class="source-line" id="L150"><a href="#L150">150</a><code>     */</code></span>
+<span class="source-line" id="L151"><a href="#L151">151</a><code>    gateway_rdma_worker_stop(&amp;worker);</code></span>
+<span class="source-line" id="L152"><a href="#L152">152</a><code>    pthread_join(worker_thread, NULL);</code></span>
+<span class="source-line" id="L153"><a href="#L153">153</a><code>    worker_started = 0;</code></span>
+<span class="source-line" id="L154"><a href="#L154">154</a><code>    active_slots = GATEWAY_SLOT_COUNT - gateway_slot_count_phase(</code></span>
+<span class="source-line" id="L155"><a href="#L155">155</a><code>        &amp;ingress-&gt;slot_pool, GATEWAY_SLOT_FREE);</code></span>
+<span class="source-line" id="L156"><a href="#L156">156</a><code></code></span>
+<span class="source-line" id="L157"><a href="#L157">157</a><code>    printf(&quot;GATEWAY_E2E_INGRESS_RESULT rx=%&quot; PRIu64 &quot; udp=%&quot; PRIu64</code></span>
+<span class="source-line" id="L158"><a href="#L158">158</a><code>           &quot; unsupported=%&quot; PRIu64 &quot; staged=%&quot; PRIu64</code></span>
+<span class="source-line" id="L159"><a href="#L159">159</a><code>           &quot; ring_full=%&quot; PRIu64 &quot; slot_exhausted=%&quot; PRIu64 &quot;\n&quot;,</code></span>
+<span class="source-line" id="L160"><a href="#L160">160</a><code>           ingress-&gt;stats.rx_packets, ingress-&gt;stats.udp_packets,</code></span>
+<span class="source-line" id="L161"><a href="#L161">161</a><code>           ingress-&gt;stats.unsupported_packets,</code></span>
+<span class="source-line" id="L162"><a href="#L162">162</a><code>           ingress-&gt;stats.staged_requests, ingress-&gt;stats.ring_full,</code></span>
+<span class="source-line" id="L163"><a href="#L163">163</a><code>           ingress-&gt;stats.slot_exhausted);</code></span>
+<span class="source-line" id="L164"><a href="#L164">164</a><code>    printf(&quot;GATEWAY_E2E_RDMA_RESULT dequeued=%&quot; PRIu64</code></span>
+<span class="source-line" id="L165"><a href="#L165">165</a><code>           &quot; completed=%&quot; PRIu64 &quot; payload_bytes=%&quot; PRIu64</code></span>
+<span class="source-line" id="L166"><a href="#L166">166</a><code>           &quot; write_bytes=%&quot; PRIu64 &quot; errors=%&quot; PRIu64</code></span>
+<span class="source-line" id="L167"><a href="#L167">167</a><code>           &quot; active_slots=%u\n&quot;,</code></span>
+<span class="source-line" id="L168"><a href="#L168">168</a><code>           worker.stats.dequeued_requests, worker.stats.completed_requests,</code></span>
+<span class="source-line" id="L169"><a href="#L169">169</a><code>           worker.stats.payload_bytes, worker.stats.write_bytes,</code></span>
+<span class="source-line" id="L170"><a href="#L170">170</a><code>           worker.stats.errors, active_slots);</code></span>
+<span class="source-line" id="L171"><a href="#L171">171</a><code></code></span>
+<span class="source-line" id="L172"><a href="#L172">172</a><code>    if (ingress-&gt;stats.rx_packets != 64 || ingress-&gt;stats.udp_packets != 48 ||</code></span>
+<span class="source-line" id="L173"><a href="#L173">173</a><code>        ingress-&gt;stats.unsupported_packets != 16 ||</code></span>
+<span class="source-line" id="L174"><a href="#L174">174</a><code>        ingress-&gt;stats.malformed_packets != 0 ||</code></span>
+<span class="source-line" id="L175"><a href="#L175">175</a><code>        ingress-&gt;stats.staged_requests != 48 ||</code></span>
+<span class="source-line" id="L176"><a href="#L176">176</a><code>        ingress-&gt;stats.ring_full != 0 ||</code></span>
+<span class="source-line" id="L177"><a href="#L177">177</a><code>        ingress-&gt;stats.slot_exhausted != 0 ||</code></span>
+<span class="source-line" id="L178"><a href="#L178">178</a><code>        worker.stats.dequeued_requests != 48 ||</code></span>
+<span class="source-line" id="L179"><a href="#L179">179</a><code>        worker.stats.completed_requests != 48 ||</code></span>
+<span class="source-line" id="L180"><a href="#L180">180</a><code>        worker.stats.payload_bytes != 1536 ||</code></span>
+<span class="source-line" id="L181"><a href="#L181">181</a><code>        worker.stats.write_bytes != 3456 || worker.stats.errors != 0 ||</code></span>
+<span class="source-line" id="L182"><a href="#L182">182</a><code>        active_slots != 0)</code></span>
+<span class="source-line" id="L183"><a href="#L183">183</a><code>        goto out;</code></span>
+<span class="source-line" id="L184"><a href="#L184">184</a><code></code></span>
+<span class="source-line" id="L185"><a href="#L185">185</a><code>    if (rdma_cs_send_line(control_fd,</code></span>
+<span class="source-line" id="L186"><a href="#L186">186</a><code>                          &quot;BATCH_DONE requests=48 last=48 bytes=3456\n&quot;) != 0 ||</code></span>
+<span class="source-line" id="L187"><a href="#L187">187</a><code>        rdma_cs_recv_line(control_fd, line, sizeof(line)) != 0 ||</code></span>
+<span class="source-line" id="L188"><a href="#L188">188</a><code>        strcmp(line, &quot;E2E_REMOTE_VALIDATED\n&quot;) != 0)</code></span>
+<span class="source-line" id="L189"><a href="#L189">189</a><code>        goto out;</code></span>
+<span class="source-line" id="L190"><a href="#L190">190</a><code>    puts(&quot;DPDK_RDMA_GATEWAY_PHASE4_E2E_PASS&quot;);</code></span>
+<span class="source-line" id="L191"><a href="#L191">191</a><code>    rc = EXIT_SUCCESS;</code></span>
+<span class="source-line" id="L192"><a href="#L192">192</a><code></code></span>
+<span class="source-line" id="L193"><a href="#L193">193</a><code>out:</code></span>
+<span class="source-line" id="L194"><a href="#L194">194</a><code>    /* 先等 worker 退出，再释放它用到的资源 */</code></span>
+<span class="source-line" id="L195"><a href="#L195">195</a><code>    if (worker_started) {</code></span>
+<span class="source-line" id="L196"><a href="#L196">196</a><code>        gateway_rdma_worker_stop(&amp;worker);</code></span>
+<span class="source-line" id="L197"><a href="#L197">197</a><code>        pthread_join(worker_thread, NULL);</code></span>
+<span class="source-line" id="L198"><a href="#L198">198</a><code>    }</code></span>
+<span class="source-line" id="L199"><a href="#L199">199</a><code>    rdma_cs_close_fd(control_fd);</code></span>
+<span class="source-line" id="L200"><a href="#L200">200</a><code>    gateway_rdma_backend_destroy(&amp;backend);</code></span>
+<span class="source-line" id="L201"><a href="#L201">201</a><code>    if (rte_eth_dev_is_valid_port(port_id))</code></span>
+<span class="source-line" id="L202"><a href="#L202">202</a><code>        rte_eth_dev_stop(port_id);</code></span>
+<span class="source-line" id="L203"><a href="#L203">203</a><code>    if (pool != NULL)</code></span>
+<span class="source-line" id="L204"><a href="#L204">204</a><code>        rte_mempool_free(pool);</code></span>
+<span class="source-line" id="L205"><a href="#L205">205</a><code>    free(ingress);</code></span>
+<span class="source-line" id="L206"><a href="#L206">206</a><code>    rte_eal_cleanup();</code></span>
+<span class="source-line" id="L207"><a href="#L207">207</a><code>    printf(&quot;cleanup=complete role=e2e_client result=%s\n&quot;,</code></span>
+<span class="source-line" id="L208"><a href="#L208">208</a><code>           rc == EXIT_SUCCESS ? &quot;pass&quot; : &quot;fail&quot;);</code></span>
+<span class="source-line" id="L209"><a href="#L209">209</a><code>    return rc;</code></span>
+<span class="source-line" id="L210"><a href="#L210">210</a><code>}</code></span></pre></main></body></html>

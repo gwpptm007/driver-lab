@@ -1,0 +1,31 @@
+{
+  "sources": [
+    {
+      "file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_ingress.c",
+      "sha256": "459fd1b9bdb913a2b302c7c70334e00f90388d9c31bde32ea6678865242950de"
+    },
+    {
+      "file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/phase4_e2e_test.sh",
+      "sha256": "ba81c608a98c86d7e3b85026617207ec54918fa2edf85a125805a70575a531c4"
+    },
+    {
+      "file": "linux-driver-lab/projects/project-network-acceleration-portfolio/docs/02_DPDK_RDMA_COMPARISON.md",
+      "sha256": "9eb9b1537ba61f6eabe8b281bafb849488c56ca89c92baaac7b696731d036f73"
+    },
+    {
+      "file": "linux-driver-lab/projects/project-network-acceleration-portfolio/docs/05_RESUME_MATERIAL.md",
+      "sha256": "5fa8a320ddc1b1707d4ad72769bf8271e9d94daef2896b8346071a0266df0910"
+    },
+    {
+      "file": "linux-driver-lab/projects/project-network-acceleration-portfolio/tests/EVIDENCE_INDEX.md",
+      "sha256": "75bb79edc4a97d4e0d5ba795f332894d7be68bd233aab5c84110a33bf7c33e2e"
+    },
+    {
+      "file": "linux-driver-lab/projects/project-network-acceleration-portfolio/tests/REVALIDATION_CHECKLIST.md",
+      "sha256": "539b10e4fbd37d8b9d99d4069eda78ee8908ea0be713bff76964bd0727f1dac4"
+    }
+  ],
+  "chapters": 2,
+  "steps": 6,
+  "progress_sha256": "9b75e8b703cb0551cb7aee83648e287f0f3764ae6a31d2aa13b0cd4fe0ef7a04"
+}

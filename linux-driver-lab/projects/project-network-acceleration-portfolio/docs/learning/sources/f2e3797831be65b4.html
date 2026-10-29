@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>linux-driver-lab/projects/project-network-acceleration-portfolio/docs/05_RESUME_MATERIAL.md · 源码</title><link rel="stylesheet" href="../../../../learning-tools/reader.css">
+</head><body class="source-page"><header><a href="../index.html">返回学习页</a>
+<h1>linux-driver-lab/projects/project-network-acceleration-portfolio/docs/05_RESUME_MATERIAL.md</h1><p>当前源码快照 · SHA256 5fa8a320ddc1b1707d4ad72769bf8271e9d94daef2896b8346071a0266df0910</p></header>
+<main><pre class="source-list"><span class="source-line" id="L1"><a href="#L1">1</a><code># 05_RESUME_MATERIAL</code></span>
+<span class="source-line" id="L2"><a href="#L2">2</a><code></code></span>
+<span class="source-line" id="L3"><a href="#L3">3</a><code>## 1. 简历项目标题</code></span>
+<span class="source-line" id="L4"><a href="#L4">4</a><code></code></span>
+<span class="source-line" id="L5"><a href="#L5">5</a><code>Linux High-Performance Network Acceleration Lab</code></span>
+<span class="source-line" id="L6"><a href="#L6">6</a><code></code></span>
+<span class="source-line" id="L7"><a href="#L7">7</a><code>## 2. 简历描述版本 A</code></span>
+<span class="source-line" id="L8"><a href="#L8">8</a><code></code></span>
+<span class="source-line" id="L9"><a href="#L9">9</a><code>构建 Linux 高性能网络加速学习与验证项目，覆盖 kernel netdev/NAPI/ring/XDP、virtio_net/e1000e 源码阅读、tap/bridge/vhost 虚拟网络、DPDK 用户态 fastpath、AF_XDP、eBPF 网络可观测性和 RDMA verbs/RoCEv2。通过脚本化测试、日志证据和阶段报告验证关键路径，并明确区分 Soft-RoCE、pcap PMD、veth/虚拟环境与真实硬件性能边界。</code></span>
+<span class="source-line" id="L10"><a href="#L10">10</a><code></code></span>
+<span class="source-line" id="L11"><a href="#L11">11</a><code>## 3. 简历描述版本 B</code></span>
+<span class="source-line" id="L12"><a href="#L12">12</a><code></code></span>
+<span class="source-line" id="L13"><a href="#L13">13</a><code>完成 DPDK/RDMA/AF_XDP/eBPF 网络加速实验体系：实现并验证 DPDK pcap PMD fastpath、AF_XDP socket/UMEM/ring、RDMA RC client/server、RDMA SEND latency 与 batch/inline/selective/CQ polling 调参框架；补充 CPU affinity 与 `numactl node0` 绑定证据，形成可复现测试记录、架构图和面试材料。</code></span>
+<span class="source-line" id="L14"><a href="#L14">14</a><code></code></span>
+<span class="source-line" id="L15"><a href="#L15">15</a><code>## 4. 可展开亮点</code></span>
+<span class="source-line" id="L16"><a href="#L16">16</a><code></code></span>
+<span class="source-line" id="L17"><a href="#L17">17</a><code>- Linux netdev：理解 skb、NAPI、ring、queue、XDP hook。</code></span>
+<span class="source-line" id="L18"><a href="#L18">18</a><code>- DPDK：理解 PMD polling、mbuf/mempool、burst、hugepage、RSS/NUMA/VFIO 边界。</code></span>
+<span class="source-line" id="L19"><a href="#L19">19</a><code>- AF_XDP：验证 XDP redirect、XSKMAP、UMEM 和 RX/TX rings。</code></span>
+<span class="source-line" id="L20"><a href="#L20">20</a><code>- eBPF：建立 RX/TX/drop/cross-path 观测方法。</code></span>
+<span class="source-line" id="L21"><a href="#L21">21</a><code>- RDMA：验证 verbs 对象生命周期、MR/QP/CQ、RC SEND/RECV、WRITE/READ、UD/RoCEv2。</code></span>
+<span class="source-line" id="L22"><a href="#L22">22</a><code>- RDMA perf：实现 SEND latency、batch WR、inline、selective signaling、CQ polling、RTT、CPU affinity、NUMA node0 绑定路径。</code></span>
+<span class="source-line" id="L23"><a href="#L23">23</a><code></code></span>
+<span class="source-line" id="L24"><a href="#L24">24</a><code>## 5. 不能写过头的内容</code></span>
+<span class="source-line" id="L25"><a href="#L25">25</a><code></code></span>
+<span class="source-line" id="L26"><a href="#L26">26</a><code>不要写：</code></span>
+<span class="source-line" id="L27"><a href="#L27">27</a><code></code></span>
+<span class="source-line" id="L28"><a href="#L28">28</a><code>- “完成生产级 RDMA 性能优化”</code></span>
+<span class="source-line" id="L29"><a href="#L29">29</a><code>- “完成 SmartNIC/DPU offload”</code></span>
+<span class="source-line" id="L30"><a href="#L30">30</a><code>- “完成真实 RNIC benchmark”</code></span>
+<span class="source-line" id="L31"><a href="#L31">31</a><code>- “完成 DPDK 生产多队列/RSS/NUMA 全量调优”</code></span>
+<span class="source-line" id="L32"><a href="#L32">32</a><code></code></span>
+<span class="source-line" id="L33"><a href="#L33">33</a><code>更准确的写法：</code></span>
+<span class="source-line" id="L34"><a href="#L34">34</a><code></code></span>
+<span class="source-line" id="L35"><a href="#L35">35</a><code>- “基于 Soft-RoCE 验证 RDMA verbs 模型与调参框架”</code></span>
+<span class="source-line" id="L36"><a href="#L36">36</a><code>- “基于 pcap PMD 验证 DPDK fastpath 逻辑闭环”</code></span>
+<span class="source-line" id="L37"><a href="#L37">37</a><code>- “整理 SmartNIC/DPU offload 后续路线图”</code></span>
+<span class="source-line" id="L38"><a href="#L38">38</a><code>- “明确记录虚拟环境和真实硬件的性能结论边界”</code></span></pre></main></body></html>

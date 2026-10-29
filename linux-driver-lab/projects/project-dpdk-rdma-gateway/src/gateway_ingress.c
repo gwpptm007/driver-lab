@@ -43,6 +43,10 @@ void gateway_ingress_init(struct gateway_ingress_context *context)
     context->next_request_id = 1;
 }
 
+/*
+ * 只借用 mbuf，返回后由主循环释放
+ * 返回 0 也可能是丢弃，入队成功要看 staged_requests
+ */
 int gateway_ingress_process(struct gateway_ingress_context *context,
                             const struct rte_mbuf *mbuf, uint16_t ingress_port,
                             uint16_t rx_queue)
@@ -64,6 +68,7 @@ int gateway_ingress_process(struct gateway_ingress_context *context,
     uint16_t payload_len;
     int ret;
 
+    /* 头部可能跨多个 mbuf，read 会按需复制到临时 buffer */
     context->stats.rx_packets++;
     eth = rte_pktmbuf_read(mbuf, 0, sizeof(*eth), &eth_copy);
     if (eth == NULL) {
@@ -96,6 +101,7 @@ int gateway_ingress_process(struct gateway_ingress_context *context,
         context->stats.malformed_packets++;
         return 0;
     }
+    /* UDP 长度包含头部，转为主机字节序后再算 payload 长度 */
     udp_len = rte_be_to_cpu_16(udp->dgram_len);
     if (udp_len <= sizeof(*udp)) {
         context->stats.malformed_packets++;
@@ -108,6 +114,7 @@ int gateway_ingress_process(struct gateway_ingress_context *context,
     }
     context->stats.udp_packets++;
 
+    /* 先占一个 slot，READY 还不表示 payload 已写完 */
     ret = gateway_slot_prepare_next(&context->slot_pool,
                                     &context->slot_cursor, payload_len,
                                     &slot_id, &generation);
@@ -126,6 +133,7 @@ int gateway_ingress_process(struct gateway_ingress_context *context,
         context->stats.malformed_packets++;
         return 0;
     }
+    /* read 未复制时，手动把 payload 搬到 staging */
     if (payload != context->staging[slot_id].payload)
         memcpy(context->staging[slot_id].payload, payload, payload_len);
 
@@ -139,8 +147,10 @@ int gateway_ingress_process(struct gateway_ingress_context *context,
     request.rx_queue = rx_queue;
     request.opcode = GATEWAY_OP_RDMA_WRITE;
 
+    /* payload 写完后，再通过 ring 通知 worker */
     ret = gateway_ring_enqueue(&context->request_ring, &request);
     if (ret == -ENOSPC) {
+        /* 请求还没发布，归还刚占用的 slot */
         gateway_slot_cancel_ready(&context->slot_pool, slot_id, generation);
         context->stats.ring_full++;
         return 0;
@@ -151,6 +161,7 @@ int gateway_ingress_process(struct gateway_ingress_context *context,
     return 0;
 }
 
+/* Phase 2 只模拟消费和回收，不执行真实 RDMA */
 int gateway_mock_rdma_drain(struct gateway_ingress_context *context,
                             struct gateway_backend_stats *stats)
 {

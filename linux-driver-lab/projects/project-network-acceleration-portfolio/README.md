@@ -1,5 +1,9 @@
 # project-network-acceleration-portfolio
 
+## HTML 证据学习
+
+从 [交互学习页](docs/learning/index.html) 练习“业务问题 → 技术路径 → 源码 → 断言 → 证据边界”。两章 6 步，可直接本地打开；包含源码对照、路径图、连续阅读和复述题。维护与个人停点说明见 [learning/README](docs/learning/README.md)。
+
 ## 知识基础文档
 
 在阅读既有作品集材料前，建议先从 [docs/fundamentals/README.md](docs/fundamentals/README.md) 开始。该目录从统一数据路径、技术选型、队列内存与完成语义出发，延伸到 NUMA 性能、可观测性、SmartNIC/DPU、可靠性、证据等级和项目演示；它只补 Markdown 基础，不新增性能或 offload 结论。

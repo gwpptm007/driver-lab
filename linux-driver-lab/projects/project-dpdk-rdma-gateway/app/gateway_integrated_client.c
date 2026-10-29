@@ -119,7 +119,7 @@ int main(int argc, char **argv)
         goto out;
     puts("GATEWAY_E2E_QP_RTS_PASS");
 
-    /* worker 独占 verbs QP/CQ，DPDK 主线程只负责 staging 和 ring 发布。 */
+    /* 建连后由 worker 独占 QP/CQ，主线程只负责入队 */
     gateway_rdma_worker_init(&worker, ingress, &backend);
     if (pthread_create(&worker_thread, NULL, gateway_rdma_worker_run,
                        &worker) != 0)
@@ -139,11 +139,15 @@ int main(int argc, char **argv)
         idle_polls = 0;
         for (index = 0; index < count; ++index) {
             gateway_ingress_process(ingress, packets[index], port_id, 0);
+            /* 成功时 payload 已复制，丢弃时也要归还 mbuf */
             rte_pktmbuf_free(packets[index]);
         }
     }
 
-    /* producer 停止后等待 worker 排空 ring，确保所有 CQE 已回收 slot。 */
+    /*
+     * 停止入队后等待 worker 退出，再读统计
+     * join 不代表全部成功，还要检查完成数、错误数和剩余 slot
+     */
     gateway_rdma_worker_stop(&worker);
     pthread_join(worker_thread, NULL);
     worker_started = 0;
@@ -187,6 +191,7 @@ int main(int argc, char **argv)
     rc = EXIT_SUCCESS;
 
 out:
+    /* 先等 worker 退出，再释放它用到的资源 */
     if (worker_started) {
         gateway_rdma_worker_stop(&worker);
         pthread_join(worker_thread, NULL);

@@ -57,6 +57,8 @@ worker 消费跟不上
 
 因此 worker 的退出条件必须同时考虑“已请求 stop”和“ring 已空且无 outstanding WR”。只检测 stop flag 会留下 READY 或 INFLIGHT slot，且破坏测试中的 active-slot 归零断言。
 
+**当前实现仍有时序缺口**：worker 先读空 ring，再读 stop；若 producer 在两次观察之间发布最后一条并 stop，worker 可能提前退出。应在 acquire 确认 producer 已停止后复查 ring，并增加确定性交错测试。本轮只校正注释和讲解，未修改运行逻辑；历史 Phase 4 PASS 不证明这个窗口已被覆盖。见 [HTML 第 03 章](../learning/index.html#03-step-4)。
+
 ## 7.5 失败时的 drain
 
 发生 post-send、CQE 或 QP 错误时，不能继续把故障连接当作健康通道。安全做法是：停止向该 QP 投递；记录发生错误的 request/slot/generation；处理已有 completion 或 flush；将未确认完成的请求交给明确的失败/重试策略。当前阶段以“可见失败并安全清理”为目标，尚未实现自动 reconnect 或 at-least-once 投递。

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_ingress.c · 源码</title><link rel="stylesheet" href="../../../../learning-tools/reader.css">
+</head><body class="source-page"><header><a href="../index.html">返回学习页</a>
+<h1>linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_ingress.c</h1><p>当前源码快照 · SHA256 459fd1b9bdb913a2b302c7c70334e00f90388d9c31bde32ea6678865242950de</p></header>
+<main><pre class="source-list"><span class="source-line" id="L1"><a href="#L1">1</a><code>#include &quot;gateway_ingress.h&quot;</code></span>
+<span class="source-line" id="L2"><a href="#L2">2</a><code></code></span>
+<span class="source-line" id="L3"><a href="#L3">3</a><code>#include &lt;errno.h&gt;</code></span>
+<span class="source-line" id="L4"><a href="#L4">4</a><code>#include &lt;netinet/in.h&gt;</code></span>
+<span class="source-line" id="L5"><a href="#L5">5</a><code>#include &lt;string.h&gt;</code></span>
+<span class="source-line" id="L6"><a href="#L6">6</a><code></code></span>
+<span class="source-line" id="L7"><a href="#L7">7</a><code>#include &lt;rte_byteorder.h&gt;</code></span>
+<span class="source-line" id="L8"><a href="#L8">8</a><code>#include &lt;rte_ether.h&gt;</code></span>
+<span class="source-line" id="L9"><a href="#L9">9</a><code>#include &lt;rte_ip.h&gt;</code></span>
+<span class="source-line" id="L10"><a href="#L10">10</a><code>#include &lt;rte_udp.h&gt;</code></span>
+<span class="source-line" id="L11"><a href="#L11">11</a><code></code></span>
+<span class="source-line" id="L12"><a href="#L12">12</a><code>static uint64_t flow_hash(const struct rte_ipv4_hdr *ip,</code></span>
+<span class="source-line" id="L13"><a href="#L13">13</a><code>                          const struct rte_udp_hdr *udp)</code></span>
+<span class="source-line" id="L14"><a href="#L14">14</a><code>{</code></span>
+<span class="source-line" id="L15"><a href="#L15">15</a><code>    const uint8_t *fields[] = {</code></span>
+<span class="source-line" id="L16"><a href="#L16">16</a><code>        (const uint8_t *)&amp;ip-&gt;src_addr,</code></span>
+<span class="source-line" id="L17"><a href="#L17">17</a><code>        (const uint8_t *)&amp;ip-&gt;dst_addr,</code></span>
+<span class="source-line" id="L18"><a href="#L18">18</a><code>        (const uint8_t *)&amp;udp-&gt;src_port,</code></span>
+<span class="source-line" id="L19"><a href="#L19">19</a><code>        (const uint8_t *)&amp;udp-&gt;dst_port,</code></span>
+<span class="source-line" id="L20"><a href="#L20">20</a><code>        &amp;ip-&gt;next_proto_id,</code></span>
+<span class="source-line" id="L21"><a href="#L21">21</a><code>    };</code></span>
+<span class="source-line" id="L22"><a href="#L22">22</a><code>    const size_t lengths[] = {4, 4, 2, 2, 1};</code></span>
+<span class="source-line" id="L23"><a href="#L23">23</a><code>    uint64_t hash = 1469598103934665603ULL;</code></span>
+<span class="source-line" id="L24"><a href="#L24">24</a><code>    size_t field;</code></span>
+<span class="source-line" id="L25"><a href="#L25">25</a><code></code></span>
+<span class="source-line" id="L26"><a href="#L26">26</a><code>    /* FNV-1a 只用于稳定分流标识，不作为安全哈希。 */</code></span>
+<span class="source-line" id="L27"><a href="#L27">27</a><code>    for (field = 0; field &lt; sizeof(fields) / sizeof(fields[0]); ++field) {</code></span>
+<span class="source-line" id="L28"><a href="#L28">28</a><code>        size_t index;</code></span>
+<span class="source-line" id="L29"><a href="#L29">29</a><code></code></span>
+<span class="source-line" id="L30"><a href="#L30">30</a><code>        for (index = 0; index &lt; lengths[field]; ++index) {</code></span>
+<span class="source-line" id="L31"><a href="#L31">31</a><code>            hash ^= fields[field][index];</code></span>
+<span class="source-line" id="L32"><a href="#L32">32</a><code>            hash *= 1099511628211ULL;</code></span>
+<span class="source-line" id="L33"><a href="#L33">33</a><code>        }</code></span>
+<span class="source-line" id="L34"><a href="#L34">34</a><code>    }</code></span>
+<span class="source-line" id="L35"><a href="#L35">35</a><code>    return hash;</code></span>
+<span class="source-line" id="L36"><a href="#L36">36</a><code>}</code></span>
+<span class="source-line" id="L37"><a href="#L37">37</a><code></code></span>
+<span class="source-line" id="L38"><a href="#L38">38</a><code>void gateway_ingress_init(struct gateway_ingress_context *context)</code></span>
+<span class="source-line" id="L39"><a href="#L39">39</a><code>{</code></span>
+<span class="source-line" id="L40"><a href="#L40">40</a><code>    memset(context, 0, sizeof(*context));</code></span>
+<span class="source-line" id="L41"><a href="#L41">41</a><code>    gateway_slot_pool_init(&amp;context-&gt;slot_pool);</code></span>
+<span class="source-line" id="L42"><a href="#L42">42</a><code>    gateway_ring_init(&amp;context-&gt;request_ring);</code></span>
+<span class="source-line" id="L43"><a href="#L43">43</a><code>    context-&gt;next_request_id = 1;</code></span>
+<span class="source-line" id="L44"><a href="#L44">44</a><code>}</code></span>
+<span class="source-line" id="L45"><a href="#L45">45</a><code></code></span>
+<span class="source-line" id="L46"><a href="#L46">46</a><code>/*</code></span>
+<span class="source-line" id="L47"><a href="#L47">47</a><code> * 只借用 mbuf，返回后由主循环释放</code></span>
+<span class="source-line" id="L48"><a href="#L48">48</a><code> * 返回 0 也可能是丢弃，入队成功要看 staged_requests</code></span>
+<span class="source-line" id="L49"><a href="#L49">49</a><code> */</code></span>
+<span class="source-line" id="L50"><a href="#L50">50</a><code>int gateway_ingress_process(struct gateway_ingress_context *context,</code></span>
+<span class="source-line" id="L51"><a href="#L51">51</a><code>                            const struct rte_mbuf *mbuf, uint16_t ingress_port,</code></span>
+<span class="source-line" id="L52"><a href="#L52">52</a><code>                            uint16_t rx_queue)</code></span>
+<span class="source-line" id="L53"><a href="#L53">53</a><code>{</code></span>
+<span class="source-line" id="L54"><a href="#L54">54</a><code>    struct rte_ether_hdr eth_copy;</code></span>
+<span class="source-line" id="L55"><a href="#L55">55</a><code>    struct rte_ipv4_hdr ip_copy;</code></span>
+<span class="source-line" id="L56"><a href="#L56">56</a><code>    struct rte_udp_hdr udp_copy;</code></span>
+<span class="source-line" id="L57"><a href="#L57">57</a><code>    const struct rte_ether_hdr *eth;</code></span>
+<span class="source-line" id="L58"><a href="#L58">58</a><code>    const struct rte_ipv4_hdr *ip;</code></span>
+<span class="source-line" id="L59"><a href="#L59">59</a><code>    const struct rte_udp_hdr *udp;</code></span>
+<span class="source-line" id="L60"><a href="#L60">60</a><code>    const void *payload;</code></span>
+<span class="source-line" id="L61"><a href="#L61">61</a><code>    struct gateway_request request;</code></span>
+<span class="source-line" id="L62"><a href="#L62">62</a><code>    uint32_t ip_offset = sizeof(*eth);</code></span>
+<span class="source-line" id="L63"><a href="#L63">63</a><code>    uint32_t payload_offset;</code></span>
+<span class="source-line" id="L64"><a href="#L64">64</a><code>    uint32_t slot_id;</code></span>
+<span class="source-line" id="L65"><a href="#L65">65</a><code>    uint32_t generation;</code></span>
+<span class="source-line" id="L66"><a href="#L66">66</a><code>    uint16_t ip_header_len;</code></span>
+<span class="source-line" id="L67"><a href="#L67">67</a><code>    uint16_t udp_len;</code></span>
+<span class="source-line" id="L68"><a href="#L68">68</a><code>    uint16_t payload_len;</code></span>
+<span class="source-line" id="L69"><a href="#L69">69</a><code>    int ret;</code></span>
+<span class="source-line" id="L70"><a href="#L70">70</a><code></code></span>
+<span class="source-line" id="L71"><a href="#L71">71</a><code>    /* 头部可能跨多个 mbuf，read 会按需复制到临时 buffer */</code></span>
+<span class="source-line" id="L72"><a href="#L72">72</a><code>    context-&gt;stats.rx_packets++;</code></span>
+<span class="source-line" id="L73"><a href="#L73">73</a><code>    eth = rte_pktmbuf_read(mbuf, 0, sizeof(*eth), &amp;eth_copy);</code></span>
+<span class="source-line" id="L74"><a href="#L74">74</a><code>    if (eth == NULL) {</code></span>
+<span class="source-line" id="L75"><a href="#L75">75</a><code>        context-&gt;stats.malformed_packets++;</code></span>
+<span class="source-line" id="L76"><a href="#L76">76</a><code>        return 0;</code></span>
+<span class="source-line" id="L77"><a href="#L77">77</a><code>    }</code></span>
+<span class="source-line" id="L78"><a href="#L78">78</a><code>    if (eth-&gt;ether_type != rte_cpu_to_be_16(RTE_ETHER_TYPE_IPV4)) {</code></span>
+<span class="source-line" id="L79"><a href="#L79">79</a><code>        context-&gt;stats.unsupported_packets++;</code></span>
+<span class="source-line" id="L80"><a href="#L80">80</a><code>        return 0;</code></span>
+<span class="source-line" id="L81"><a href="#L81">81</a><code>    }</code></span>
+<span class="source-line" id="L82"><a href="#L82">82</a><code></code></span>
+<span class="source-line" id="L83"><a href="#L83">83</a><code>    ip = rte_pktmbuf_read(mbuf, ip_offset, sizeof(*ip), &amp;ip_copy);</code></span>
+<span class="source-line" id="L84"><a href="#L84">84</a><code>    if (ip == NULL || (ip-&gt;version_ihl &gt;&gt; 4) != 4) {</code></span>
+<span class="source-line" id="L85"><a href="#L85">85</a><code>        context-&gt;stats.malformed_packets++;</code></span>
+<span class="source-line" id="L86"><a href="#L86">86</a><code>        return 0;</code></span>
+<span class="source-line" id="L87"><a href="#L87">87</a><code>    }</code></span>
+<span class="source-line" id="L88"><a href="#L88">88</a><code>    ip_header_len = (uint16_t)((ip-&gt;version_ihl &amp; 0x0fU) * 4U);</code></span>
+<span class="source-line" id="L89"><a href="#L89">89</a><code>    if (ip_header_len &lt; sizeof(*ip)) {</code></span>
+<span class="source-line" id="L90"><a href="#L90">90</a><code>        context-&gt;stats.malformed_packets++;</code></span>
+<span class="source-line" id="L91"><a href="#L91">91</a><code>        return 0;</code></span>
+<span class="source-line" id="L92"><a href="#L92">92</a><code>    }</code></span>
+<span class="source-line" id="L93"><a href="#L93">93</a><code>    if (ip-&gt;next_proto_id != IPPROTO_UDP) {</code></span>
+<span class="source-line" id="L94"><a href="#L94">94</a><code>        context-&gt;stats.unsupported_packets++;</code></span>
+<span class="source-line" id="L95"><a href="#L95">95</a><code>        return 0;</code></span>
+<span class="source-line" id="L96"><a href="#L96">96</a><code>    }</code></span>
+<span class="source-line" id="L97"><a href="#L97">97</a><code></code></span>
+<span class="source-line" id="L98"><a href="#L98">98</a><code>    udp = rte_pktmbuf_read(mbuf, ip_offset + ip_header_len,</code></span>
+<span class="source-line" id="L99"><a href="#L99">99</a><code>                           sizeof(*udp), &amp;udp_copy);</code></span>
+<span class="source-line" id="L100"><a href="#L100">100</a><code>    if (udp == NULL) {</code></span>
+<span class="source-line" id="L101"><a href="#L101">101</a><code>        context-&gt;stats.malformed_packets++;</code></span>
+<span class="source-line" id="L102"><a href="#L102">102</a><code>        return 0;</code></span>
+<span class="source-line" id="L103"><a href="#L103">103</a><code>    }</code></span>
+<span class="source-line" id="L104"><a href="#L104">104</a><code>    /* UDP 长度包含头部，转为主机字节序后再算 payload 长度 */</code></span>
+<span class="source-line" id="L105"><a href="#L105">105</a><code>    udp_len = rte_be_to_cpu_16(udp-&gt;dgram_len);</code></span>
+<span class="source-line" id="L106"><a href="#L106">106</a><code>    if (udp_len &lt;= sizeof(*udp)) {</code></span>
+<span class="source-line" id="L107"><a href="#L107">107</a><code>        context-&gt;stats.malformed_packets++;</code></span>
+<span class="source-line" id="L108"><a href="#L108">108</a><code>        return 0;</code></span>
+<span class="source-line" id="L109"><a href="#L109">109</a><code>    }</code></span>
+<span class="source-line" id="L110"><a href="#L110">110</a><code>    payload_len = (uint16_t)(udp_len - sizeof(*udp));</code></span>
+<span class="source-line" id="L111"><a href="#L111">111</a><code>    if (payload_len &gt; GATEWAY_MAX_PAYLOAD) {</code></span>
+<span class="source-line" id="L112"><a href="#L112">112</a><code>        context-&gt;stats.malformed_packets++;</code></span>
+<span class="source-line" id="L113"><a href="#L113">113</a><code>        return 0;</code></span>
+<span class="source-line" id="L114"><a href="#L114">114</a><code>    }</code></span>
+<span class="source-line" id="L115"><a href="#L115">115</a><code>    context-&gt;stats.udp_packets++;</code></span>
+<span class="source-line" id="L116"><a href="#L116">116</a><code></code></span>
+<span class="source-line" id="L117"><a href="#L117">117</a><code>    /* 先占一个 slot，READY 还不表示 payload 已写完 */</code></span>
+<span class="source-line" id="L118"><a href="#L118">118</a><code>    ret = gateway_slot_prepare_next(&amp;context-&gt;slot_pool,</code></span>
+<span class="source-line" id="L119"><a href="#L119">119</a><code>                                    &amp;context-&gt;slot_cursor, payload_len,</code></span>
+<span class="source-line" id="L120"><a href="#L120">120</a><code>                                    &amp;slot_id, &amp;generation);</code></span>
+<span class="source-line" id="L121"><a href="#L121">121</a><code>    if (ret == -ENOSPC) {</code></span>
+<span class="source-line" id="L122"><a href="#L122">122</a><code>        context-&gt;stats.slot_exhausted++;</code></span>
+<span class="source-line" id="L123"><a href="#L123">123</a><code>        return 0;</code></span>
+<span class="source-line" id="L124"><a href="#L124">124</a><code>    }</code></span>
+<span class="source-line" id="L125"><a href="#L125">125</a><code>    if (ret != 0)</code></span>
+<span class="source-line" id="L126"><a href="#L126">126</a><code>        return ret;</code></span>
+<span class="source-line" id="L127"><a href="#L127">127</a><code></code></span>
+<span class="source-line" id="L128"><a href="#L128">128</a><code>    payload_offset = ip_offset + ip_header_len + sizeof(*udp);</code></span>
+<span class="source-line" id="L129"><a href="#L129">129</a><code>    payload = rte_pktmbuf_read(mbuf, payload_offset, payload_len,</code></span>
+<span class="source-line" id="L130"><a href="#L130">130</a><code>                               context-&gt;staging[slot_id].payload);</code></span>
+<span class="source-line" id="L131"><a href="#L131">131</a><code>    if (payload == NULL) {</code></span>
+<span class="source-line" id="L132"><a href="#L132">132</a><code>        gateway_slot_cancel_ready(&amp;context-&gt;slot_pool, slot_id, generation);</code></span>
+<span class="source-line" id="L133"><a href="#L133">133</a><code>        context-&gt;stats.malformed_packets++;</code></span>
+<span class="source-line" id="L134"><a href="#L134">134</a><code>        return 0;</code></span>
+<span class="source-line" id="L135"><a href="#L135">135</a><code>    }</code></span>
+<span class="source-line" id="L136"><a href="#L136">136</a><code>    /* read 未复制时，手动把 payload 搬到 staging */</code></span>
+<span class="source-line" id="L137"><a href="#L137">137</a><code>    if (payload != context-&gt;staging[slot_id].payload)</code></span>
+<span class="source-line" id="L138"><a href="#L138">138</a><code>        memcpy(context-&gt;staging[slot_id].payload, payload, payload_len);</code></span>
+<span class="source-line" id="L139"><a href="#L139">139</a><code></code></span>
+<span class="source-line" id="L140"><a href="#L140">140</a><code>    memset(&amp;request, 0, sizeof(request));</code></span>
+<span class="source-line" id="L141"><a href="#L141">141</a><code>    request.request_id = context-&gt;next_request_id++;</code></span>
+<span class="source-line" id="L142"><a href="#L142">142</a><code>    request.flow_hash = flow_hash(ip, udp);</code></span>
+<span class="source-line" id="L143"><a href="#L143">143</a><code>    request.slot_id = slot_id;</code></span>
+<span class="source-line" id="L144"><a href="#L144">144</a><code>    request.generation = generation;</code></span>
+<span class="source-line" id="L145"><a href="#L145">145</a><code>    request.payload_len = payload_len;</code></span>
+<span class="source-line" id="L146"><a href="#L146">146</a><code>    request.ingress_port = ingress_port;</code></span>
+<span class="source-line" id="L147"><a href="#L147">147</a><code>    request.rx_queue = rx_queue;</code></span>
+<span class="source-line" id="L148"><a href="#L148">148</a><code>    request.opcode = GATEWAY_OP_RDMA_WRITE;</code></span>
+<span class="source-line" id="L149"><a href="#L149">149</a><code></code></span>
+<span class="source-line" id="L150"><a href="#L150">150</a><code>    /* payload 写完后，再通过 ring 通知 worker */</code></span>
+<span class="source-line" id="L151"><a href="#L151">151</a><code>    ret = gateway_ring_enqueue(&amp;context-&gt;request_ring, &amp;request);</code></span>
+<span class="source-line" id="L152"><a href="#L152">152</a><code>    if (ret == -ENOSPC) {</code></span>
+<span class="source-line" id="L153"><a href="#L153">153</a><code>        /* 请求还没发布，归还刚占用的 slot */</code></span>
+<span class="source-line" id="L154"><a href="#L154">154</a><code>        gateway_slot_cancel_ready(&amp;context-&gt;slot_pool, slot_id, generation);</code></span>
+<span class="source-line" id="L155"><a href="#L155">155</a><code>        context-&gt;stats.ring_full++;</code></span>
+<span class="source-line" id="L156"><a href="#L156">156</a><code>        return 0;</code></span>
+<span class="source-line" id="L157"><a href="#L157">157</a><code>    }</code></span>
+<span class="source-line" id="L158"><a href="#L158">158</a><code>    if (ret != 0)</code></span>
+<span class="source-line" id="L159"><a href="#L159">159</a><code>        return ret;</code></span>
+<span class="source-line" id="L160"><a href="#L160">160</a><code>    context-&gt;stats.staged_requests++;</code></span>
+<span class="source-line" id="L161"><a href="#L161">161</a><code>    return 0;</code></span>
+<span class="source-line" id="L162"><a href="#L162">162</a><code>}</code></span>
+<span class="source-line" id="L163"><a href="#L163">163</a><code></code></span>
+<span class="source-line" id="L164"><a href="#L164">164</a><code>/* Phase 2 只模拟消费和回收，不执行真实 RDMA */</code></span>
+<span class="source-line" id="L165"><a href="#L165">165</a><code>int gateway_mock_rdma_drain(struct gateway_ingress_context *context,</code></span>
+<span class="source-line" id="L166"><a href="#L166">166</a><code>                            struct gateway_backend_stats *stats)</code></span>
+<span class="source-line" id="L167"><a href="#L167">167</a><code>{</code></span>
+<span class="source-line" id="L168"><a href="#L168">168</a><code>    struct gateway_request request;</code></span>
+<span class="source-line" id="L169"><a href="#L169">169</a><code></code></span>
+<span class="source-line" id="L170"><a href="#L170">170</a><code>    memset(stats, 0, sizeof(*stats));</code></span>
+<span class="source-line" id="L171"><a href="#L171">171</a><code>    while (gateway_ring_dequeue(&amp;context-&gt;request_ring, &amp;request) == 0) {</code></span>
+<span class="source-line" id="L172"><a href="#L172">172</a><code>        struct gateway_request decoded;</code></span>
+<span class="source-line" id="L173"><a href="#L173">173</a><code>        uint8_t wire[GATEWAY_WIRE_HEADER_SIZE];</code></span>
+<span class="source-line" id="L174"><a href="#L174">174</a><code></code></span>
+<span class="source-line" id="L175"><a href="#L175">175</a><code>        stats-&gt;dequeued_requests++;</code></span>
+<span class="source-line" id="L176"><a href="#L176">176</a><code>        if (gateway_slot_mark_inflight(&amp;context-&gt;slot_pool, request.slot_id,</code></span>
+<span class="source-line" id="L177"><a href="#L177">177</a><code>                                       request.generation) != 0 ||</code></span>
+<span class="source-line" id="L178"><a href="#L178">178</a><code>            gateway_wire_encode(&amp;request, wire, sizeof(wire)) != 0 ||</code></span>
+<span class="source-line" id="L179"><a href="#L179">179</a><code>            gateway_wire_decode(wire, sizeof(wire), &amp;decoded) != 0 ||</code></span>
+<span class="source-line" id="L180"><a href="#L180">180</a><code>            decoded.request_id != request.request_id ||</code></span>
+<span class="source-line" id="L181"><a href="#L181">181</a><code>            decoded.payload_len != request.payload_len ||</code></span>
+<span class="source-line" id="L182"><a href="#L182">182</a><code>            memcmp(context-&gt;staging[request.slot_id].payload,</code></span>
+<span class="source-line" id="L183"><a href="#L183">183</a><code>                   &quot;GATEWAY_&quot;, 8) != 0)</code></span>
+<span class="source-line" id="L184"><a href="#L184">184</a><code>            return -EINVAL;</code></span>
+<span class="source-line" id="L185"><a href="#L185">185</a><code></code></span>
+<span class="source-line" id="L186"><a href="#L186">186</a><code>        stats-&gt;payload_bytes += request.payload_len;</code></span>
+<span class="source-line" id="L187"><a href="#L187">187</a><code>        if (gateway_slot_complete(&amp;context-&gt;slot_pool, request.slot_id,</code></span>
+<span class="source-line" id="L188"><a href="#L188">188</a><code>                                  request.generation) != 0)</code></span>
+<span class="source-line" id="L189"><a href="#L189">189</a><code>            return -ESTALE;</code></span>
+<span class="source-line" id="L190"><a href="#L190">190</a><code>        stats-&gt;completed_requests++;</code></span>
+<span class="source-line" id="L191"><a href="#L191">191</a><code>    }</code></span>
+<span class="source-line" id="L192"><a href="#L192">192</a><code>    return 0;</code></span>
+<span class="source-line" id="L193"><a href="#L193">193</a><code>}</code></span></pre></main></body></html>

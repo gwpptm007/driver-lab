@@ -1,5 +1,9 @@
 # project-dpdk-rdma-gateway
 
+## HTML 源码学习
+
+从 [交互学习页](docs/learning/index.html) 开始：跟踪一包 UDP，逐步看源码、输入输出、所有权与完成语义。支持连续阅读和带行号源码跳转，可直接在本地浏览器打开。维护方式见 [learning/README](docs/learning/README.md)，个人学习进度独立记录，不由历史 PASS 自动推进。
+
 ## 知识基础文档
 
 在阅读或重构实现前，建议先从 [`docs/fundamentals/README.md`](docs/fundamentals/README.md) 开始。该目录按数据面边界、内存所有权、SPSC/generation、DPDK ingress、RC WRITE/CQE、背压、错误恢复、性能与回归组织，明确区分当前 pcap + RXE 功能证据与未来真实 RNIC 项目能力。
@@ -24,7 +28,7 @@ DPDK-RDMA 综合 capstone：使用 DPDK 完成网络前端收包、解析和分�
 - client 将 40-byte header + 32-byte payload 真实 WRITE 到 server remote MR。
 - client CQE 与 server remote record 验证均 PASS，并完成 slot generation 回收。
 - 在同一 client 进程中以 DPDK 主线程生产 request、RDMA worker 消费并提交真实 WRITE。
-- worker 在 producer stop 后排空 ring，48 个请求全部得到 CQE，所有 slot 回到 FREE。
+- 历史 Phase 4 中 48 个请求全部得到 CQE，所有 slot 回到 FREE；尚不能据此覆盖所有 stop 交错，具体窗口见 HTML 第 03 章。
 - 135 上 clean build 后 Phase 1-4 联合回归通过。
 
 ## 快速测试

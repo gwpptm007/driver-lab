@@ -2,7 +2,7 @@
 
 本项目的本地并发模型刻意很小：一个 DPDK ingress producer，把请求交给一个 RDMA worker consumer。它不是“所有线程都能拿”的通用队列，而是一个带明确所有权的 SPSC（single producer, single consumer）通道。
 
-当前环大小为 `GATEWAY_RING_SIZE = 64`，每个元素是 32 字节 `gateway_request`。环中不放 payload，也不放 `rte_mbuf *`；它只把一个已经准备好的 staging slot 的身份交给消费者。
+当前环大小为 `GATEWAY_RING_CAPACITY = 64`，每个元素是 32 字节 `gateway_request`。环中不放 payload，也不放 `rte_mbuf *`；它只把一个已经准备好的 staging slot 的身份交给消费者。
 
 ## 4.1 两个单调计数器
 
@@ -12,10 +12,10 @@
 producer owns: 写 descriptor，推进 producer
 consumer owns: 读 descriptor，推进 consumer
 
-index = logical_counter % GATEWAY_RING_SIZE
+index = logical_counter % GATEWAY_RING_CAPACITY
 used  = producer - consumer
 empty: used == 0
-full : used == GATEWAY_RING_SIZE
+full : used == GATEWAY_RING_CAPACITY
 ```
 
 producer 只能修改 producer index，consumer 只能修改 consumer index。这一条比“使用了 atomic”更重要：一旦有第二个 producer 或 consumer 直接碰这两个索引，SPSC 的正确性证明就不再成立。
@@ -24,11 +24,11 @@ producer 只能修改 producer index，consumer 只能修改 consumer index。�
 
 producer 的正确顺序是：
 
-1. 填完 `gateway_request` 的每个字段；
+1. 填完 staging payload 和 `gateway_request` 的每个字段；
 2. 以 release 语义发布 producer index；
 3. consumer 以 acquire 语义观察到新的 producer index 后，才读取 descriptor。
 
-consumer 回收空间时同理：先完成 descriptor 的读取与处理，再以 release 语义推进 consumer index；producer 以 acquire 语义看到该进展后，才能覆盖相应位置。
+consumer 先把 descriptor 复制到局部变量，再以 release 语义推进 consumer index；producer 以 acquire 看到该进展后可以覆盖 ring 位置。这里不等待 WRITE 完成，也不归还 staging slot。
 
 这不是为了“让 CPU 更慢”，而是防止另一侧看到半写入 descriptor。例如 `slot_id` 已经新、`generation` 仍是旧值，会把正确的 CQE 防护变成偶发的数据破坏。
 
@@ -47,7 +47,7 @@ FREE --prepare_next--> READY --mark_inflight--> INFLIGHT --complete--> FREE
 | 状态 | 所有者与允许动作 | 不允许的动作 |
 | --- | --- | --- |
 | `FREE` | producer 可选择、写 payload、递增 generation | worker 发送；producer 重用前一次 generation |
-| `READY` | payload 完整，ring 中应有对应 descriptor | 再次 prepare；在尚未出队时当作 FREE |
+| `READY` | slot 已预留，producer 随后填 payload 并发布 descriptor | 仅看到 READY 就读取 payload；再次 prepare |
 | `INFLIGHT` | worker 已将其关联到未完成 RDMA 操作 | 覆盖 payload；因 stop 立即释放 |
 | 完成匹配 | worker 用 `(slot_id, generation)` 完成并释放 | 只凭 `slot_id` 释放 |
 
@@ -55,7 +55,7 @@ FREE --prepare_next--> READY --mark_inflight--> INFLIGHT --complete--> FREE
 
 ## 4.4 正常、拥塞与异常路径
 
-**正常路径**：producer 选择 FREE slot，`prepare_next` 写入 payload 与新 generation，构造 descriptor 并入队；worker 出队后 `mark_inflight`，RDMA 完成后以相同 generation 调用 `complete`。
+**正常路径**：`prepare_next` 预留 FREE slot 并递增 generation，ingress 随后复制 payload、构造 descriptor 并入队。ring 的 release/acquire 才发布 payload；worker 出队后 `mark_inflight`，RDMA 完成后以相同 generation 调用 `complete`。
 
 **ring 满**：payload 已经被准备但 descriptor 尚未发布时，必须调用 `cancel_ready` 回退为 FREE；不可让一个没有 ring 引用的 READY slot 永久滞留。
 
@@ -93,4 +93,4 @@ FREE --prepare_next--> READY --mark_inflight--> INFLIGHT --complete--> FREE
 - 旧 `(slot_id, generation)` 完成不能释放新一代 slot；
 - stop 后 ring 被 drain，所有活动 slot 最终为 FREE 或被明确标记为失败。
 
-相关代码：[`gateway_contract.h`](../../include/gateway_contract.h)、[`gateway_contract.c`](../../src/gateway_contract.c)、[`test_gateway_contract.c`](../../tests/test_gateway_contract.c)。
+相关代码：[`gateway_contract.h`](../../include/gateway_contract.h)、[`gateway_contract.c`](../../src/gateway_contract.c)、[`contract_test.c`](../../tests/contract_test.c)。这些测试覆盖顺序操作，不等于所有并发交错已验证；具体走读见 [HTML 第 02 章](../learning/index.html#02-step-1)。
