@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>区分 XDP 挂载模式与 socket 搬运模式 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">AF_XDP · 内核与应用共享帧</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-af-xdp/lab-af-xdp-zero-copy-vs-copy</p><h1>区分 XDP 挂载模式与 socket 搬运模式</h1><p class="dek">native XDP 能跑，是否已经证明网卡可以直接写用户内存？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">同一接口与队列</b>
+<span class="map-verb">分别绑定</span>
+<b class="map-node">COPY 或 ZEROCOPY</b>
+<span class="map-verb">核对</span>
+<b class="map-node">绑定结果与 RX 计数</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>创建 UMEM 成功后，谁决定能不能走零拷贝？</h2>
+<p>UMEM 描述应用交给 AF_XDP 的内存区域。注册后，socket 还要绑定到具体接口和队列；这一步才把 XDP 挂载模式、XSK 的 COPY/ZEROCOPY 请求和驱动能力合到一起。选择 native 可以提前执行 XDP，仍然可以把帧复制到 UMEM。</p><p>看原始零拷贝探测：UMEM_READY 与 xsk_socket__create 的 Operation not supported 同时出现，输出顺序还可能受 stdout/stderr 缓冲影响。判断程序到了哪个阶段，应对照条件分支和退出状态。拿绑定失败的运行和已正常收包的 COPY 运行比较吞吐，没有共同的工作窗口。</p>
+<figure class="depth-figure"><figcaption>拆开挂载位置、绑定方式与流量</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 268" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">拆开挂载位置、绑定方式与流量</title><desc id="plate-desc">skb + COPY，请求的运行方式：通用挂载，拷贝交付，能形成的观测：成功取包是收包基线。native + COPY，请求的运行方式：驱动路径执行，仍请求拷贝，能形成的观测：可检验挂载点变化后的功能。native + ZC，请求的运行方式：显式请求驱动直达 UMEM，能形成的观测：该次 veth 在建 socket 时报告不支持</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">请求的运行方式</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">能形成的观测</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">skb + COPY</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">通用挂载，拷贝交付</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">成功取包是收包基线</tspan></text><path d="M8 141 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">native +</tspan><tspan x="22" dy="23">COPY</tspan></text><rect x="164" y="123" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">驱动路径执行，仍请求拷贝</tspan></text><rect x="559" y="123" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">可检验挂载点变化后的功能</tspan></text><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">native + ZC</tspan></text><rect x="164" y="201" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">显式请求驱动直达 UMEM</tspan></text><rect x="559" y="201" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 208 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">该次 veth 在建 socket 时报告不支持</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>skb + COPY</h4><dl><dt>请求的运行方式</dt><dd>通用挂载，拷贝交付</dd><dt>能形成的观测</dt><dd>成功取包是收包基线</dd></dl></div><div class="lane-step"><h4>native + COPY</h4><dl><dt>请求的运行方式</dt><dd>驱动路径执行，仍请求拷贝</dd><dt>能形成的观测</dt><dd>可检验挂载点变化后的功能</dd></dl></div><div class="lane-step"><h4>native + ZC</h4><dl><dt>请求的运行方式</dt><dd>显式请求驱动直达 UMEM</dd><dt>能形成的观测</dt><dd>该次 veth 在建 socket 时报告不支持</dd></dl></div></div><p class="figure-note">三行改变了不同的条件。最后一行的退出结果已经给出了边界。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>将 COPY 改为显式 ZEROCOPY，接口、队列、UMEM 布局都保持不变。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　若设备不支持这一组合，实验停在绑定阶段，rx=0 不能解读为带宽为零。</p><p><strong>核对</strong>　从 ZERO_COPY_PROBE.log 找到请求、错误和退出码，并与 COPY 基线的非零收包窗口对照。</p></details></div>
+<p class="sources"><a href="../../../../track-af-xdp/lab-af-xdp-zero-copy-vs-copy/app/af_xdp_mode_probe.c">模式参数与绑定</a> · <a href="../../../../track-af-xdp/lab-af-xdp-zero-copy-vs-copy/docs/04_RETEST_20260607.md">三种组合的复测</a> · <a href="../../../../track-af-xdp/lab-af-xdp-zero-copy-vs-copy/records/20260607-140717-af-xdp-zero-copy-vs-copy/ZERO_COPY_PROBE.log">显式零拷贝探测输出</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#receive">通知、NAPI 与 socket</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>这里有两个独立选择。skb/native 选择 XDP 执行的位置；COPY/ZEROCOPY 选择从驱动到 UMEM 的数据搬运方式。要确认零拷贝，必须把请求的绑定选项、驱动返回值和实际流量关联起来。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>先固定 veth、队列号与输入，运行 skb + copy，确认 socket 能创建且 RX 有增量。</li>
+<li>切换 native + copy。保留同一队列，把 XDP 挂载位置的变化与缓冲模式的变化分开观察。</li>
+<li>再显式请求 zero-copy，记录绑定是否成功和错误原因。若在创建 socket 时就失败，本轮没有可拿来比较的零拷贝吞吐。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>xsk_socket__create: Operation not supported
+af-xdp-rings config: ifname=veth-xdp ifindex=10 queue=0 mode=native bind=zero-copy duration=8 interval=1
+UMEM_READY frames=4096 frame_size=2048 bytes=8388608</code></pre><figcaption>UMEM 可以准备成功，而显式要求零拷贝的 socket 仍然可能绑定失败。</figcaption></figure><p class="cite"><a href="../../../../track-af-xdp/lab-af-xdp-zero-copy-vs-copy/records/20260607-140717-af-xdp-zero-copy-vs-copy/ZERO_COPY_PROBE.log">ZERO_COPY_PROBE.log</a> · 第 2–4 行</p></section>
+<section><h2>怎么验证</h2><p>比较同一复测中的 COPY_BASELINE、NATIVE_COPY_PROBE 和 ZERO_COPY_PROBE。前两种取到包，显式请求零拷贝在本环境受限。</p>
+<p class="boundary"><strong>证据范围</strong>　结论依赖所测设备、驱动和队列。软件路径成功不能回答另一张网卡支持什么。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-af-xdp/lab-af-xdp-zero-copy-vs-copy/app/af_xdp_mode_probe.c">模式参数与绑定</a><small>af_xdp_mode_probe.c</small></li>
+<li><a href="../../../../track-af-xdp/lab-af-xdp-zero-copy-vs-copy/docs/04_RETEST_20260607.md">三种组合的复测</a><small>04_RETEST_20260607.md</small></li>
+<li><a href="../../../../track-af-xdp/lab-af-xdp-zero-copy-vs-copy/records/20260607-140717-af-xdp-zero-copy-vs-copy/ZERO_COPY_PROBE.log">显式零拷贝探测输出</a><small>ZERO_COPY_PROBE.log</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-af-xdp-socket-rings.html">上一课 · 跟着一个 UMEM 帧地址走完收包</a></li><li><a href="project-af-xdp-mini-forwarder.html">下一课 · 反射一帧以后，何时才能复用它？</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">AF_XDP · 内核与应用共享帧</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>虚拟网络 · 跟一帧穿过 guest 与 host · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">linux-driver-lab / track-virtual-net</p><h1>虚拟网络 · 跟一帧穿过 guest 与 host</h1><p class="dek">两个虚拟机能互通，怎样知道帧经过了哪个后端与网桥？</p></div><section><h2>这一册怎样读</h2><p>virtqueue 把 guest 隔着边界交给后端的缓冲描述出来，TAP 把帧接入主机网络，bridge 根据二层目的地址决定转发端口。掌握单机往返后，再看双 guest 如何共享同一数据路径。</p><ol class="road" aria-label="本册学习路线"><li><a href="lab-virtio-tap-bridge-path.html">确认 TAP 与网桥</a></li><li><a href="lab-virtio-vhost-kick-notify.html">定位通知和后端</a></li><li><a href="lab-two-guest-bridge-flow.html">对齐两个 guest</a></li><li><a href="project-virtual-net-end-to-end.html">汇总路径证据</a></li></ol><p class="prose">vhost=on 与 off 的实验都能 ping 通。要区分处理者，应结合 QEMU 参数、主机内核后端和接口记录。仅凭 ping 成功率无法说明是谁读了 avail 环。</p></section>
+<section id="volume-principle"><h2>在同一台主机上，为什么两台 guest 通信仍然需要两次独立的交接？</h2><p>A 的前端先把发送描述符交给自己的后端，帧经 A 的 TAP 进入网桥；网桥按目的 MAC 选择 B 的 TAP，B 的后端还要有 guest B 预投的接收缓冲才能交付。A 收回 TX 描述符、网桥学习到 B 的 MAC、B 用户程序收到数据各在不同边界。切换 vhost 改变的是前后端之间的处理者，而网桥仍然要按二层转发关系选择端口。</p><ol class="road"><li><a href="lab-virtio-vhost-kick-notify.html">先确定谁消费 guest 描述符</a></li><li><a href="lab-two-guest-bridge-flow.html">识别两个 TAP 与网桥学习表</a></li><li><a href="project-virtual-net-end-to-end.html">对照单 guest 与跨 guest 结果</a></li></ol><p class="read-across">双 guest 的记录同时有 FDB 的 MAC→TAP 映射、两个端口处于 forwarding 和 A 到 B 的 3/3 回复。仅验证 A 能 ping 通 host 会漏掉最后半段。</p></section><section><h2>子项目阅读顺序</h2><ul class="group-list">
+<li><div><a href="lab-virtio-tap-bridge-path.html">从 guest 的网卡追到 host 的 IP</a><span class="unit-name">lab-virtio-tap-bridge-path</span></div><span class="sub">guest ping 的是主机，为什么帧却先出现在一个 TAP 接口？</span></li>
+<li><div><a href="lab-virtio-vhost-kick-notify.html">保持拓扑不变，只替换 virtqueue 后端</a><span class="unit-name">lab-virtio-vhost-kick-notify</span></div><span class="sub">同样五次 ping 都成功，怎样区分帧由 QEMU 处理还是由内核处理？</span></li>
+<li><div><a href="lab-two-guest-bridge-flow.html">让网桥把同一帧送入另一台 guest</a><span class="unit-name">lab-two-guest-bridge-flow</span></div><span class="sub">guest A 发给 guest B，host 的哪个接口决定应从哪里转出去？</span></li>
+<li><div><a href="project-virtual-net-end-to-end.html">用三种拓扑验收虚拟网络链路</a><span class="unit-name">project-virtual-net-end-to-end</span></div><span class="sub">如何证明后端切换和跨客机二层转发分别都能工作？</span></li></ul></section><section><h2>本目录的配套材料</h2><ul class="support"><li><a href="../../../../track-virtual-net/README.md">本目录原始导读</a></li><li><a href="../../../../track-virtual-net/docs/fundamentals/README.md">专题知识底座与原理图</a></li></ul></section><section><h2>接着可以读</h2><ul class="related"><li><a href="../track-real-driver/index.html">真实网卡驱动 · 从源码到观测</a></li><li><a href="../track-dpdk/index.html">DPDK · 用户态如何接管一批包</a></li><li><a href="../../index.html#virtqueue">回到连续图解</a></li></ul></section>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

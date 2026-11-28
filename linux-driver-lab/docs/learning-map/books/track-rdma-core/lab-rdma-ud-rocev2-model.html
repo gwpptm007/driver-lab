@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>读懂 UD 收到的额外 40 字节 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-rdma-core/lab-rdma-ud-rocev2-model</p><h1>读懂 UD 收到的额外 40 字节</h1><p class="dek">发送 24 字节，为什么接收完成项写了 64 字节？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">UD 载荷 24 字节</b>
+<span class="map-verb">凭 AH、QPN、Q_Key 发送</span>
+<b class="map-node">RECV 报告 64 字节</b>
+<span class="map-verb">跳过 40 字节 GRH 空间</span>
+<b class="map-node">核验 24 字节字符串</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>UD 的一条 SEND 怎样说明收件人，为什么接收端看到的长度更大？</h2>
+<p>UD QP 可以按数据报分别选择目的地，发送 WR 因而带上地址句柄 AH、远端 QPN 与 Q_Key。AH 负责路径和 GID 层面的信息，QPN 指向目标队列，Q_Key 属于数据报的接收匹配条件。接收方仍需预投足够大的缓冲，应用不能把 UD 的寻址字段误作 RC 的持久连接状态。</p><p>仓库这次全局路由的 RXE 记录中，有效载荷长 24 字节，接收布局在它前面保留 40 字节的 GRH 区域。因此发送完成和接收完成可以报告不同长度，而最终字符串仍能完全相同。应用要先明确接收 API 的缓冲布局，再决定从哪里开始比较业务字段。</p>
+<figure class="depth-figure"><figcaption>跟一条 UD 数据报跨过两种缓冲布局</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">跟一条 UD 数据报跨过两种缓冲布局</title><desc id="plate-desc">寻址，发送 WR：AH 指定路径，QPN 与 Q_Key 指定目标，接收 WR：目标 QP 已配置 Q_Key 并预投缓冲。发送，发送 WR：本地 SGE 包含 24 字节载荷，接收 WR：给头部区域及载荷留出空间。完成，发送 WR：701 记录 SEND，接收 WR：702 记录 RECV，byte_len=64。验证，发送 WR：比较的是原业务字符串，接收 WR：从缓冲偏移 40 处读载荷</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">发送 WR</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">接收 WR</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">寻址</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">AH 指定路径，QPN 与 Q_Key 指定目标</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">目标 QP 已配置 Q_Key 并预投缓冲</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">发送</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">本地 SGE 包含 24 字节载荷</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">给头部区域及载荷留出空间</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">完成</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">701 记录 SEND</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">702 记录 RECV，byte_len=64</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">验证</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">比较的是原业务字符串</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">从缓冲偏移 40 处读载荷</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>寻址</h4><dl><dt>发送 WR</dt><dd>AH 指定路径，QPN 与 Q_Key 指定目标</dd><dt>接收 WR</dt><dd>目标 QP 已配置 Q_Key 并预投缓冲</dd></dl></div><div class="lane-step"><h4>发送</h4><dl><dt>发送 WR</dt><dd>本地 SGE 包含 24 字节载荷</dd><dt>接收 WR</dt><dd>给头部区域及载荷留出空间</dd></dl></div><div class="lane-step"><h4>完成</h4><dl><dt>发送 WR</dt><dd>701 记录 SEND</dd><dt>接收 WR</dt><dd>702 记录 RECV，byte_len=64</dd></dl></div><div class="lane-step"><h4>验证</h4><dl><dt>发送 WR</dt><dd>比较的是原业务字符串</dd><dt>接收 WR</dt><dd>从缓冲偏移 40 处读载荷</dd></dl></div></div><p class="figure-note">40 字节是该接收布局的保留量；不能拿发送端与接收端的两个 byte_len 直接推断内容损坏。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>保留同一条 24 字节输入，假设验证程序改为从接收缓冲的第 0 字节开始比较字符串。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　即使两条 CQE 都成功，比较位置也会落到预留的头部区域，不能正确检验这 24 字节业务内容。</p><p><strong>核对</strong>　查 src/main.c 给预投缓冲的大小和读取 payload 的偏移，再与本次 24/64 的实际输出核对。</p></details></div>
+<p class="sources"><a href="../../../../track-rdma-core/lab-rdma-ud-rocev2-model/src/main.c">每条 UD WR 的寻址和接收布局</a> · <a href="../../../../track-rdma-core/lab-rdma-ud-rocev2-model/tests/TEST_RECORD_20260701.md">实际 CQE 长度与载荷核验</a> · <a href="../../../../track-rdma-core/docs/fundamentals/06_TRANSPORTS_ROCE_NETWORK.md">UD 与 RoCE 路径</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#measurement">计数、耗时与远端完成</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>UD 按数据报寻址。发送侧用地址句柄 AH、远端 QPN 与 Q_Key 选择目标；UD 接收缓冲需为 GRH 留 40 字节，应用载荷在这段空间之后。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>建立 UD QP 和表示发送路径的 AH，记下接收端 QPN、Q_Key。</li>
+<li>接收端先准备带 GRH 空间的缓冲；发送端在 WR 中填入 AH、QPN、Q_Key，再发出字符串。</li>
+<li>分别读取 SEND/RECV 的 byte_len，将接收指针移动 40 字节后校验 payload。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>cqe_wr_id=702 status=success opcode=128 byte_len=64
+cqe_wr_id=701 status=success opcode=0 byte_len=24
+transport=UD qkey=0x11111111 sender_qpn=277 receiver_qpn=278
+grh_bytes=40 payload=ud-datagram-over-rocev2 verify=pass</code></pre><figcaption>接收完成比发送完成多 40 字节，最后一行由 GRH 偏移处开始核对实际载荷。</figcaption></figure><p class="cite"><a href="../../../../track-rdma-core/lab-rdma-ud-rocev2-model/tests/TEST_RECORD_20260701.md">TEST_RECORD_20260701.md</a> · 第 25–28 行</p></section>
+<section><h2>怎么验证</h2><p>记录中 SEND 为 24 字节，RECV 为 64 字节，偏移 40 后读到 ud-datagram-over-rocev2，长度差与接收布局吻合。</p>
+<p class="boundary"><strong>证据范围</strong>　这里验证 RXE 上单个数据报的寻址与布局。一次成功交付无法推出 UD 在丢包或乱序时具备 RC 的可靠性。</p><div class="evidence"><h3>先预测，再核对</h3><p>UD 的 SEND CQE 对应 24 字节，RECV CQE 却显示 64。如果应用拿接收缓冲开头与发送字符串直接比较，长度差是否已经证明传输出错？</p><details><summary>展开推演</summary><p>先核对布局。此例为 UD 的 GRH 预留前 40 字节，再从偏移 40 处比对 24 字节，正好得到接收完成项里的 64。记录还直接验证了字符串。CQE 成功与正确取出 payload 要分别检查，错误的读取起点足以让一次成功接收看起来像坏数据。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-rdma-core/lab-rdma-ud-rocev2-model/src/main.c">AH、UD 工作请求与 GRH 偏移</a><small>main.c</small></li>
+<li><a href="../../../../track-rdma-core/lab-rdma-ud-rocev2-model/tests/TEST_RECORD_20260701.md">发送与接收长度对照</a><small>TEST_RECORD_20260701.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-rdma-one-sided-read-write.html">上一课 · 同一条 RC 连接怎样推数据又拉数据</a></li><li><a href="project-rdma-rc-client-server.html">下一课 · 把同进程的 RDMA 实验拆成两端服务</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

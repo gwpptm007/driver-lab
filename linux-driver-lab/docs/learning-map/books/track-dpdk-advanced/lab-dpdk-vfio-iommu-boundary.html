@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>看懂设备访问与 DMA 隔离的区别 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">DPDK 进阶 · 规则、队列和内存放置</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-dpdk-advanced/lab-dpdk-vfio-iommu-boundary</p><h1>看懂设备访问与 DMA 隔离的区别</h1><p class="dek">看到网卡被一个驱动占用，怎样判断能否用 VFIO 做带隔离的设备访问？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">目标 PCI 设备</b>
+<span class="map-verb">核对隔离组</span>
+<b class="map-node">iommu_group_entries=0</b>
+<span class="map-verb">记录环境边界</span>
+<b class="map-node">VFIO 隔离待验</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>设备已经能 DMA，为什么还要单独核对 IOMMU group？</h2>
+<p>应用可通过设备映射访问寄存器，只回答 CPU 能不能控制设备。网卡收到描述符后按 I/O 地址访问内存，授权和转换是另一条路径。采用带 IOMMU 的 VFIO 时，内核管理允许设备 DMA 的地址映射；IOMMU group 表示此拓扑能作为隔离单元处理的设备集合，常不能只从某个 PCI 函数的名称推断。</p><p>因此，“还能绑定 UIO”“lsmod 能找到 VFIO”“PCI 设备已经枚举”分别位于不同层。仓库在该轮看到 iommu_group_entries=0 且设备仍由 vmxnet3 管理，给出的是现场边界清单。就算前一次在 UIO 下有发送计数，也不足以推导此轮的 DMA 隔离或中断接收能力。</p>
+<figure class="depth-figure"><figcaption>三种能力由不同对象负责</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 335" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">三种能力由不同对象负责</title><desc id="plate-desc">Linux 驱动绑定，验证对象：PCI 功能当前被谁认领，可解释的结论：应用能否进入预定访问路径。IOMMU group，验证对象：设备隔离与共享约束，可解释的结论：能否建立所需安全域。I/O 地址映射，验证对象：供设备使用的内存窗口，可解释的结论：哪些描述符地址可用于 DMA。RX/TX 测试，验证对象：接收与发送分别产生证据，可解释的结论：该路径是否真正传送了包</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">验证对象</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">可解释的结论</tspan></text><path d="M8 74 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">Linux 驱动绑</tspan><tspan x="22" dy="23">定</tspan></text><rect x="164" y="56" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">PCI 功能当前被谁认领</tspan></text><rect x="559" y="56" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">应用能否进入预定访问路径</tspan></text><path d="M8 152 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="153" r="5" fill="#17654e"/><text x="22" y="159" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">IOMMU group</tspan></text><rect x="164" y="134" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 141 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="160" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">设备隔离与共享约束</tspan></text><rect x="559" y="134" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 141 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="160" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">能否建立所需安全域</tspan></text><path d="M8 219 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">I/O 地址映射</tspan></text><rect x="164" y="201" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">供设备使用的内存窗口</tspan></text><rect x="559" y="201" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 208 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">哪些描述符地址可用于 DMA</tspan></text><circle cx="8" cy="287" r="5" fill="#17654e"/><text x="22" y="293" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">RX/TX 测试</tspan></text><rect x="164" y="268" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 275 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">接收与发送分别产生证据</tspan></text><rect x="559" y="268" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 275 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">该路径是否真正传送了包</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>Linux 驱动绑定</h4><dl><dt>验证对象</dt><dd>PCI 功能当前被谁认领</dd><dt>可解释的结论</dt><dd>应用能否进入预定访问路径</dd></dl></div><div class="lane-step"><h4>IOMMU group</h4><dl><dt>验证对象</dt><dd>设备隔离与共享约束</dd><dt>可解释的结论</dt><dd>能否建立所需安全域</dd></dl></div><div class="lane-step"><h4>I/O 地址映射</h4><dl><dt>验证对象</dt><dd>供设备使用的内存窗口</dd><dt>可解释的结论</dt><dd>哪些描述符地址可用于 DMA</dd></dl></div><div class="lane-step"><h4>RX/TX 测试</h4><dl><dt>验证对象</dt><dd>接收与发送分别产生证据</dd><dt>可解释的结论</dt><dd>该路径是否真正传送了包</dd></dl></div></div><p class="figure-note">设备可枚举、内存可映射和双向收发需要三组证据。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设下一台机器可以加载 vfio-pci，但目标 PCI 功能所在 group 未满足使用条件。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　模块存在只能说明内核具备代码；它不会自动建立目标设备的隔离域，也不能据此填上“VFIO 数据面已通过”。</p><p><strong>核对</strong>　只读对比组列表、驱动 in-use 和能力报告，记录各层是实测、不可用还是未测，再决定该如何陈述结论。</p></details></div>
+<p class="sources"><a href="../../../../track-dpdk-advanced/lab-dpdk-vfio-iommu-boundary/scripts/00_collect_boundary.sh">只读采集的能力字段</a> · <a href="../../../../track-dpdk-advanced/lab-dpdk-vfio-iommu-boundary/records/20260629-212638-vfio-iommu/SUMMARY.md">当前组和驱动状态</a> · <a href="../../../../track-dpdk/docs/fundamentals/12_SAFE_ENVIRONMENT_PREPARATION.md">设备身份与环境准备</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#setup">EAL、设备绑定与建队列</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>驱动绑定解决“谁访问设备”，IOMMU 解决“设备能 DMA 到哪段内存”。VFIO 的可用隔离单位与 IOMMU group 有关，单看内核有一个模块名并不足够。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>采集内核命令行、IOMMU group 目录以及已加载模块，分别判断配置、分组和当前运行情况。</li>
+<li>按 PCI 地址核对设备实际驱动，将内核 vmxnet3、旧实验 UIO、目标 vfio-pci 三项分开。</li>
+<li>对照矩阵检查需要的分组、设备归属和环境限制，保留原始输出供换主机时复查。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>- iommu_group_entries=0
+- vfio_module_loaded=no
+- uio_module_loaded=no</code></pre><figcaption>当前采集没有看到 IOMMU 分组或已加载的 VFIO 模块，报告据此保留了隔离验证边界。</figcaption></figure><p class="cite"><a href="../../../../track-dpdk-advanced/lab-dpdk-vfio-iommu-boundary/records/20260629-212638-vfio-iommu/SUMMARY.md">SUMMARY.md</a> · 第 12–14 行</p></section>
+<section><h2>怎么验证</h2><p>记录里 iommu_group_entries=0、vfio_module_loaded=no，目标设备当时使用 vmxnet3。它支持本机的边界判断。</p>
+<p class="boundary"><strong>证据范围</strong>　本阶段以采集和核对为主，没有完成一次 VFIO 隔离运行；以往 UIO 能启动 DPDK 也不能替代这项证据。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-dpdk-advanced/lab-dpdk-vfio-iommu-boundary/scripts/00_collect_boundary.sh">命令行、模块和隔离组采集</a><small>00_collect_boundary.sh</small></li>
+<li><a href="../../../../track-dpdk-advanced/lab-dpdk-vfio-iommu-boundary/records/20260629-212638-vfio-iommu/SUMMARY.md">环境事实与三种驱动路径</a><small>SUMMARY.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-dpdk-numa-burst-tuning.html">上一课 · 对同一份输入只改变 burst 与缓存</a></li><li><a href="project-dpdk-l3-forwarder-lite.html">下一课 · 先过 ACL，再为目的 IPv4 地址选出口</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">DPDK 进阶 · 规则、队列和内存放置</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把中断向量对回队列 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">netdev/stage10_msix_per_queue_irq</p><h1>把中断向量对回队列</h1><p class="dek">从某个 CPU 多处理了一次中断，如何追到受影响的队列？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">soft 后端的队列完成</b>
+<span class="map-verb">触发</span>
+<b class="map-node">队列专属软件向量</b>
+<span class="map-verb">在目标 CPU 处理</span>
+<b class="map-node">本队列 NAPI</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>队列编号、MSI-X 表项和 Linux IRQ 号为何不能混着数？</h2>
+<p>PCI 分支以 num_queues 为所需向量数调用 pci_alloc_irq_vectors。对每个队列 i，用 pci_irq_vector(pci_dev, i) 取得 Linux 分配的 IRQ 号，再把对应队列指针作为 request_irq 的上下文。这样一次中断能直接定位队列，避免从所有环寻找哪一个有完成项。IRQ 号由内核分配，数值可以与队列下标完全不同。</p><p>soft 分支给每个队列登记逻辑向量，再通过 queue_work_on 或 queue_work 运行 irq_work；它能演示队列如何调度所属 NAPI，也能记录目标 CPU 和实际处理计数。目标 CPU 配置、工作项确实执行、硬件发出 MSI-X 分别发生在不同层，尤其最后一项需要 PCI 设备和中断证据。</p>
+<figure class="depth-figure"><figcaption>按同一队列编号对照两个通知实现</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">按同一队列编号对照两个通知实现</title><desc id="plate-desc">初始化，soft 教学分支：queue[i] 配对 vector[i] 并初始化工作项，PCI/MSI-X 分支：分配向量，用 pci_irq_vector 取得 IRQ。通知，soft 教学分支：将 irq_work 放入工作队列，PCI/MSI-X 分支：由该 IRQ 的 handler 接到队列上下文。处理，soft 教学分支：检查屏蔽状态并调度 queue[i].napi，PCI/MSI-X 分支：为对应队列安排 NAPI 处理</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">soft 教学分支</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">PCI/MSI-X 分支</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">初始化</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">queue[i] 配对 vector[i] 并初始化工作项</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">分配向量，用 pci_irq_vector 取得 IRQ</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">通知</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">将 irq_work 放入工作队列</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">由该 IRQ 的 handler 接到队列上下文</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">处理</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">检查屏蔽状态并调度 queue[i].napi</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">为对应队列安排 NAPI 处理</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>初始化</h4><dl><dt>soft 教学分支</dt><dd>queue[i] 配对 vector[i] 并初始化工作项</dd><dt>PCI/MSI-X 分支</dt><dd>分配向量，用 pci_irq_vector 取得 IRQ</dd></dl></div><div class="lane-step"><h4>通知</h4><dl><dt>soft 教学分支</dt><dd>将 irq_work 放入工作队列</dd><dt>PCI/MSI-X 分支</dt><dd>由该 IRQ 的 handler 接到队列上下文</dd></dl></div><div class="lane-step"><h4>处理</h4><dl><dt>soft 教学分支</dt><dd>检查屏蔽状态并调度 queue[i].napi</dd><dt>PCI/MSI-X 分支</dt><dd>为对应队列安排 NAPI 处理</dd></dl></div></div><p class="figure-note">横向比较可以找出真正共用的部分：以队列为单位安排后续处理。产生通知的实体并不相同。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设记录只保留 soft 的各逻辑向量计数，且 q1 增长而 q0 不变。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　可以定位本窗口哪一条逻辑队列有工作；无法给 q1 填写一个真实 PCI IRQ 号，也不能断言网卡向某 CPU 发了 MSI-X。</p><p><strong>核对</strong>　将 soft 的 vector/qid 记录与 PCI 源码的 pci_irq_vector、request_irq 调用配对；实卡复验还需要实际绑定信息与该 IRQ 的前后计数。</p></details></div>
+<p class="sources"><a href="../../../../netdev/stage10_msix_per_queue_irq/soft/driver/netdev_stage10_soft.c">软件向量分发</a> · <a href="../../../../netdev/stage10_msix_per_queue_irq/pci/driver/netdev_stage10.c">PCI 向量与中断处理</a> · <a href="../../../../netdev/stage10_msix_per_queue_irq/soft/records/20260419-215248-stage10-soft-smoke/SMOKE_REPORT.md">软件模型的验收记录</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#sync">执行上下文与同步</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>向量提供中断的标识，驱动将它同队列及处理回调绑定。相同的关联可由教学模型演示，也可由 PCI 子目录向内核申请真实向量。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>soft 分支为每队列维护 stage10_vector，将处理目标和队列关联。</li>
+<li>后端调用 stage10_raise_irq()，软件中断工作接手并安排相应队列的 NAPI，读 vectors 可以追到处理次数。</li>
+<li>pci 分支由 pci_alloc_irq_vectors() 申请向量、注册中断处理；在相应设备上才能观察 Linux 中断号。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>ret = pci_alloc_irq_vectors(pci_dev, num_queues, num_queues, PCI_IRQ_MSIX);
+if (ret &lt; 0) {
+    pr_err(DRV_NAME &quot;: pci_alloc_irq_vectors (MSI-X) failed: %d\n&quot;, ret);
+    goto err_pci_disable;</code></pre><figcaption>硬件分支直接申请 MSI-X 向量；要把这里称为实卡验证，仍要找到成功运行这段分支的记录。</figcaption></figure><p class="cite"><a href="../../../../netdev/stage10_msix_per_queue_irq/pci/driver/netdev_stage10.c">netdev_stage10.c</a> · 第 922–925 行</p></section>
+<section><h2>怎么验证</h2><p>先看 soft 记录的 PASS，再对照 vector_check 和各队列计数。要证明 PCI 分支发出 MSI-X，还须在已匹配设备上核对绑定及中断计数。</p>
+<p class="boundary"><strong>证据范围</strong>　soft 与 pci 是同一阶段里的两套实现。soft 的 PASS 只能用来证明该软件流程。</p><div class="evidence"><h3>先预测，再核对</h3><p>soft 冒烟记录的两次快照中，vector0 的 handle 从 597 到 612，vector1 从 539 到 556。一次输入 64 帧，怎样判断“两条队列的通知都有处理”？这能当作多少次硬件 MSI-X？</p><details><summary>展开推演</summary><p>相减得到 15 与 17，两条向量各有正增量，符合这轮 vector_check 的判据。包数和处理批次数口径不同，32 不能当成丢了另外 32 帧。soft 将名为 irq_work 的普通工作项排入工作队列，在工作线程内模拟通知并安排 NAPI，要计算 PCI 设备实际中断还需 pci 路径和对应 IRQ 的运行记录。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../netdev/stage10_msix_per_queue_irq/soft/driver/netdev_stage10_soft.c">软件向量分发</a><small>netdev_stage10_soft.c</small></li>
+<li><a href="../../../../netdev/stage10_msix_per_queue_irq/pci/driver/netdev_stage10.c">PCI 向量与中断处理</a><small>netdev_stage10.c</small></li>
+<li><a href="../../../../netdev/stage10_msix_per_queue_irq/soft/records/20260419-215248-stage10-soft-smoke/SMOKE_REPORT.md">软件模型的验收记录</a><small>SMOKE_REPORT.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="stage09_multi_queue_scaling.html">上一课 · 用一条帧流追出队列号</a></li><li><a href="stage11_page_pool_rx.html">下一课 · 让接收缓冲页面有明确的下一任主人</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

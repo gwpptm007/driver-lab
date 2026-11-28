@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把教学网卡映射到 virtio_net · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">netdev/stage05_virtio_param</p><h1>把教学网卡映射到 virtio_net</h1><p class="dek">面对真实驱动文件，怎样找到学过的队列和补缓冲逻辑？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">Stage04 的 RX 取包与补位</b>
+<span class="map-verb">按职责查找</span>
+<b class="map-node">virtio_net.c 入口</b>
+<span class="map-verb">与当前源码核对</span>
+<b class="map-node">Stage04 对照报告</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>源码里找不到 owner 字段，怎样认出同一份所有权协议？</h2>
+<p>Stage04 把归属直接写在描述符上，源码走读容易从字段名开始。virtio_net 则通过 virtqueue API 发布缓冲、取回完成项；后端和队列 transport 共同实现这个协定。所以映射时应该先问“哪方可以写、哪一行交还”，再找函数。把结构体名称逐字对齐会遗漏真正的边界。</p><p>收包方向的一次交接可以拆成三件事：guest 准备缓冲，后端能看到它并写入，guest 得到完成项后才消费。阅读地图中的 try_fill_recv、virtnet_poll 占了其中两个位置。map_hit 只从指定版本文件里找最多几个匹配行，命中函数名能提供入口；分支、调用者和运行证据仍要沿源码或样本补齐。</p>
+<figure class="depth-figure"><figcaption>把一个教学状态映射成两个参与者的动作</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">把一个教学状态映射成两个参与者的动作</title><desc id="plate-desc">发布可写空间，Stage04 教学模型：refill 建立 POSTED 槽，virtio 前端/后端：guest 提交一个可写缓冲。帧到达，Stage04 教学模型：软件拷贝并写 DONE，virtio 前端/后端：后端填充缓冲并登记完成。读取与补位，Stage04 教学模型：poll 摘缓冲后原位补槽，virtio 前端/后端：前端取回已用缓冲，按条件重新填充</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">Stage04 教学模型</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">virtio 前端/后端</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">发布可写空间</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">refill 建立 POSTED 槽</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">guest 提交一个可写缓冲</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">帧到达</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">软件拷贝并写 DONE</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">后端填充缓冲并登记完成</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">读取与补位</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">poll 摘缓冲后原位补槽</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">前端取回已用缓冲，按条件重新填充</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>发布可写空间</h4><dl><dt>Stage04 教学模型</dt><dd>refill 建立 POSTED 槽</dd><dt>virtio 前端/后端</dt><dd>guest 提交一个可写缓冲</dd></dl></div><div class="lane-step"><h4>帧到达</h4><dl><dt>Stage04 教学模型</dt><dd>软件拷贝并写 DONE</dd><dt>virtio 前端/后端</dt><dd>后端填充缓冲并登记完成</dd></dl></div><div class="lane-step"><h4>读取与补位</h4><dl><dt>Stage04 教学模型</dt><dd>poll 摘缓冲后原位补槽</dd><dt>virtio 前端/后端</dt><dd>前端取回已用缓冲，按条件重新填充</dd></dl></div></div><p class="figure-note">同一行表示要解决的问题相同，不表示两种实现具有完全相同的字段或 DMA 调用。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>在一个无法找到目标版 virtio_net.c 的工作区运行源码映射步骤。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　收集脚本仍可成功退出并生成含“未发现”的说明；此时不能声称已经定位运行中的收包路径。</p><p><strong>核对</strong>　核对 collect_virtio_net_map.sh 的 missing-source 处理与报告实际列出的文件，再打开已保存的真实驱动快照跟踪 try_fill_recv 的调用者。</p></details></div>
+<p class="sources"><a href="../../../../netdev/stage05_virtio_param/scripts/collect_virtio_net_map.sh">源码地图生成过程</a> · <a href="../../../../netdev/stage05_virtio_param/output/stage04_vs_virtio_report.md">Stage04 与真实实现对照</a> · <a href="../../../../track-real-driver/project-virtio-net-patch-and-trace/records/20260425_203801-virtio-net-patch-trace/patched_virtio_net.c">真实驱动的接收与补缓冲实现</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#receive">通知、NAPI 与 socket</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>先按职责对照，再找各自函数。教学 ring 由本模块推进，virtqueue 由前端和后端交接缓冲，同样的收发问题会落在不同接口上。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>collect_virtio_net_map.sh 在具体内核树定位 virtio_net.c，提取注册、发包、轮询与补缓冲的入口。</li>
+<li>从 Stage04 的“预投、取完成、补位”出发，在真实源码中查接收队列、virtnet_poll() 与 try_fill_recv()。</li>
+<li>resolve_platform_env.sh 把目标平台所需的路径和工具单独解析，平台矩阵与代码映射分别保留。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>    map_hit &#x27;poll&#x27; &#x27;virtnet_poll\s*\(&#x27;
+    map_hit &#x27;refill&#x27; &#x27;try_fill_recv\s*\(&#x27;
+} &gt; &quot;$OUT_FILE&quot;</code></pre><figcaption>脚本以符号为线索查找真实驱动；命中说明源码里找到了候选函数，运行时是否走到还需追踪。</figcaption></figure><p class="cite"><a href="../../../../netdev/stage05_virtio_param/scripts/collect_virtio_net_map.sh">collect_virtio_net_map.sh</a> · 第 64–66 行</p></section>
+<section><h2>怎么验证</h2><p>本阶段报告记录找到 5.15.10 源文件，并列出 MAP_READY、COMPARE_READY、PLATFORM_READY。沿对照报告挑一个函数，在相应源码版本核查。</p>
+<p class="boundary"><strong>证据范围</strong>　这里建立源码阅读和迁移坐标。运行时回调是否被触发，需在真实驱动观测项目另查。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../netdev/stage05_virtio_param/scripts/collect_virtio_net_map.sh">源码地图生成过程</a><small>collect_virtio_net_map.sh</small></li>
+<li><a href="../../../../netdev/stage05_virtio_param/output/stage04_vs_virtio_report.md">Stage04 与真实实现对照</a><small>stage04_vs_virtio_report.md</small></li>
+<li><a href="../../../../netdev/stage05_virtio_param/output/stage05_report.md">源码与平台定位结果</a><small>stage05_report.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="stage04_ring_dma.html">上一课 · 给设备交空缓冲，给协议栈交满缓冲</a></li><li><a href="stage06_arm64_migration.html">下一课 · 在 ARM64 guest 中重走 Stage04</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

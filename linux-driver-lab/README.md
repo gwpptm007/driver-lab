@@ -2,6 +2,8 @@
 
 Linux 驱动学习实验主目录。从 foundation（day01~day35）到 netdev（stage00~stage14），再到 track 专题研究，形成完整的驱动学习路径。
 
+本地打开[全仓学习分册](docs/learning-map/atlas.html)，可以从 35 个基础实验、15 个 netdev 阶段、八条专题及综合项目进入对应的原理、过程图和证据页。也可以从[连续图解](docs/learning-map/index.html)开始，跟一帧数据走到远端内存。
+
 ## 目录结构
 
 ```

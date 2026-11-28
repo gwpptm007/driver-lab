@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把建立映射的开销移出热循环 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day32</p><h1>把建立映射的开销移出热循环</h1><p class="dek">为什么几行初始化代码的位置能大幅改变微基准的结果？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">循环内重复 mmap</b>
+<span class="map-verb">移到循环外</span>
+<b class="map-node">复用同一映射</b>
+<span class="map-verb">同负载比较</span>
+<b class="map-node">前后延迟分布</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>把映射移到循环外，究竟省掉了哪一类内核工作？</h2>
+<p>baseline 在每次样本里执行 GET_INFO、mmap、数据处理和 munmap。反复建立与撤销相同 VMA 会增加系统调用、映射管理与相关路径开销。optimized 在循环前获取信息并建立一次映射，循环内继续填源、清目标、复制与比较，结束后才释放映射。</p><p>这与 DPDK 在收发循环前建好 mempool 和队列的思想相通：把可重用资源的准备成本摊开，前提是资源寿命覆盖所有使用者。效果仍要按相同输入测量。这里有单项 benchmark 与 compare-mmap 命令的不同采样，不应把单项 baseline 与另一轮 optimized 拼成一个比值。</p>
+<figure class="depth-figure"><figcaption>两种实现把成本放在哪个区间</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">两种实现把成本放在哪个区间</title><desc id="plate-desc">循环前，baseline 每轮重建：准备统计，optimized 复用映射：GET_INFO 并建立映射，应比较的量：初始化成本。循环中，baseline 每轮重建：建映射、处理、取消映射，optimized 复用映射：在已有映射上处理同样数据，应比较的量：同一轮的样本延迟。循环后，baseline 每轮重建：各轮已释放，optimized 复用映射：释放共享使用的映射，应比较的量：全过程成本与结果正确性</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">baseline 每轮重建</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">optimized 复用映射</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">应比较的量</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">循环前</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">准备统计</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">GET_INFO 并建立映射</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">初始化成本</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">循环中</tspan></text><rect x="164" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">建映射、处理、取消映射</tspan></text><rect x="427" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">在已有映射上处理同样数据</tspan></text><rect x="690" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v43" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">同一轮的样本延迟</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">循环后</tspan></text><rect x="164" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">各轮已释放</tspan></text><rect x="427" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 197 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">释放共享使用的映射</tspan></text><rect x="690" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 197 v43" stroke="#825028" stroke-width="3"/><text x="705" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">全过程成本与结果正确性</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>循环前</h4><dl><dt>baseline 每轮重建</dt><dd>准备统计</dd><dt>optimized 复用映射</dt><dd>GET_INFO 并建立映射</dd><dt>应比较的量</dt><dd>初始化成本</dd></dl></div><div class="lane-step"><h4>循环中</h4><dl><dt>baseline 每轮重建</dt><dd>建映射、处理、取消映射</dd><dt>optimized 复用映射</dt><dd>在已有映射上处理同样数据</dd><dt>应比较的量</dt><dd>同一轮的样本延迟</dd></dl></div><div class="lane-step"><h4>循环后</h4><dl><dt>baseline 每轮重建</dt><dd>各轮已释放</dd><dt>optimized 复用映射</dt><dd>释放共享使用的映射</dd><dt>应比较的量</dt><dd>全过程成本与结果正确性</dd></dl></div></div><p class="figure-note">微基准显示的是选定范围内的收益；重用还要求缓冲未被其他任务提前回收。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>固定 256 字节、1000 次与 100 次预热，用同一份 compare-mmap.txt 核对两组，再与单项记录分开标注。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　该对照文件平均值为 268.957 与 0.943 微秒，run-summary 的单项数字不同属正常；这两种报告不宜混配。</p><p><strong>核对</strong>　同时检查平均、p99、校验与 host perf 是否实际归档。没有 perf 原样本时，只能将耗时变化与代码改动对照，不能分摊到每个内核函数。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day32/tools/day32_edu_perf_tool.c">两种映射寿命与计时区间</a> · <a href="../../../../foundation/day32/records/day32-local-001/compare-mmap.txt">同一组固定输入的直接对照</a> · <a href="../../../../foundation/day32/records/day32-local-001/run-summary.md">单项结果和 perf 覆盖范围</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#mm">用户虚拟地址、VMA 与 DMA</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>若每次读写前都重新获取信息、创建和销毁映射，计时就包含重复的系统调用和 VMA 管理。复用映射后，循环主体集中在实际内存工作上。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>查看 baseline 分支中每轮 GET_INFO、mmap、munmap 的位置。</li>
+<li>对照 optimized 分支，把准备移到循环前，仅反复执行相同负载的数据操作。</li>
+<li>比较同一记录下的平均耗时与 P99，再检查 host perf 样本是否真的存在。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>- host perf baseline present: no
+- host perf optimized present: no</code></pre><figcaption>对两种运行模式都没有主机 perf 样本，这个缺口决定了基准结果不能用于给内核函数的热点占比排序。</figcaption></figure><p class="cite"><a href="../../../../foundation/day32/records/day32-local-001/run-summary.md">run-summary.md</a> · 第 13–14 行</p></section>
+<section><h2>怎么验证</h2><p>run-summary 中 baseline avg_us=283.590、optimized avg_us=0.892；两项 host perf present 均为 no。</p>
+<p class="boundary"><strong>证据范围</strong>　这些数证明本轮微基准缩短了每轮耗时。没有原始 perf 采样时，不能声称测出了每个内核函数的占比。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day32/tools/day32_edu_perf_tool.c">两条计时路径</a><small>day32_edu_perf_tool.c</small></li>
+<li><a href="../../../../foundation/day32/records/day32-local-001/run-summary.md">时延与采样可用性</a><small>run-summary.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day31.html">上一课 · 给 ioctl、mmap 和 DMA 各量一把尺</a></li><li><a href="day33.html">下一课 · 沿一次 DMA 找到实际被采到的函数</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

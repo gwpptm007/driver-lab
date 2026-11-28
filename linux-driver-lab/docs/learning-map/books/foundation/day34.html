@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>并发、反复装卸和坏输入各检验什么 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day34</p><h1>并发、反复装卸和坏输入各检验什么</h1><p class="dek">跑过一次完整 DMA 后，还可能在哪些工况失败？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">并发、装卸、坏输入</b>
+<span class="map-verb">分别施压</span>
+<b class="map-node">worker 与设备接口</b>
+<span class="map-verb">检查返回和次数</span>
+<b class="map-node">三组独立结果</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>四个 worker 的通过结果，是否证明多个进程能无锁改写同一 DMA 页？</h2>
+<p>guest 同时启动三个 stress-mmap 与一个 stress-ioctl。三个映射进程各有自己的虚拟地址，但背后是同一设备的共享缓冲。工具在一轮改写与检查前取得 flock 的排他锁，使遵守同一约定的进程不会用不同 seed 相互覆盖。进程数多不等于共享页上所有写操作都同时执行。</p><p>因此要分别阅读三类结果：受控并发验证此访问约定下可以反复运行；后续 1000 次模块装卸检验资源生命周期；非法长度测试验证拒绝路径。这些阶段使用的设备状态和计数周期不同。特别是重新装载后的快照，不能代表先前并发窗口的累计值。</p>
+<figure class="depth-figure"><figcaption>同一内存的三个观察层次</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 268" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一内存的三个观察层次</title><desc id="plate-desc">准备，三个 mmap worker：各自映射同一设备，并行 ioctl worker：可独立发起查询，模块装卸阶段：尚未开始循环。运行，三个 mmap worker：每轮取得 flock 后改写与检查，并行 ioctl worker：执行自己的 200 次操作，模块装卸阶段：须等上一阶段结束。归档，三个 mmap worker：三个 worker 各 16 次成功，并行 ioctl worker：单独保存返回码与成功数，模块装卸阶段：新实例逐轮计数，共 1000 次</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">三个 mmap worker</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">并行 ioctl worker</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">模块装卸阶段</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">准备</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">各自映射同一设备</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">可独立发起查询</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">尚未开始循环</tspan></text><path d="M8 141 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">运行</tspan></text><rect x="164" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">每轮取得 flock 后改写与检</tspan><tspan x="179" dy="23">查</tspan></text><rect x="427" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">执行自己的 200 次操作</tspan></text><rect x="690" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v54" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">须等上一阶段结束</tspan></text><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">归档</tspan></text><rect x="164" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">三个 worker 各 16 次成功</tspan></text><rect x="427" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 208 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">单独保存返回码与成功数</tspan></text><rect x="690" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 208 v43" stroke="#825028" stroke-width="3"/><text x="705" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">新实例逐轮计数，共 1000 次</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>准备</h4><dl><dt>三个 mmap worker</dt><dd>各自映射同一设备</dd><dt>并行 ioctl worker</dt><dd>可独立发起查询</dd><dt>模块装卸阶段</dt><dd>尚未开始循环</dd></dl></div><div class="lane-step"><h4>运行</h4><dl><dt>三个 mmap worker</dt><dd>每轮取得 flock 后改写与检查</dd><dt>并行 ioctl worker</dt><dd>执行自己的 200 次操作</dd><dt>模块装卸阶段</dt><dd>须等上一阶段结束</dd></dl></div><div class="lane-step"><h4>归档</h4><dl><dt>三个 mmap worker</dt><dd>三个 worker 各 16 次成功</dd><dt>并行 ioctl worker</dt><dd>单独保存返回码与成功数</dd><dt>模块装卸阶段</dt><dd>新实例逐轮计数，共 1000 次</dd></dl></div></div><p class="figure-note">锁的范围说明测试真正排除了哪种冲突，也说明这份结果不涵盖不遵守该约定的写者。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设两个写者在时间上重叠、用不同种子改同一地址且忽略协作锁，只推演填充与比较的交错。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　后写者可能覆盖先写者的期望内容；出现不匹配不必然代表 DMA 硬件损坏。</p><p><strong>核对</strong>　从 cmd_stress_mmap 标出加锁、写入、比对与解锁，再用 concurrent-stress.txt 对齐参与者及各自样本数。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day34/tools/day34_edu_stability_tool.c">共享映射的协作锁范围</a> · <a href="../../../../foundation/day34/guest/init.day34">并发、故障与装卸阶段</a> · <a href="../../../../foundation/day34/records/day34-local-001/concurrent-stress.txt">四个 worker 的独立结果</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#lifetime">停止访问与安全回收</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>并发会放大共享状态竞争，装卸循环会检验资源是否配对，错误输入考验边界检查。三种负载要分别取证，成功一次不能替代另外两项。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>先跑 mmap 功能基线，再让三个 mmap worker 与一个 ioctl worker 并发访问。</li>
+<li>核对模块循环中请求、完成、失败三项计数，而不只看脚本最后一行。</li>
+<li>分别给出非法长度与偏移，确认错误为 EINVAL，并观察 guest 能否继续完成测试。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>requested_loops=1000
+completed_loops=1000
+failed_loops=0</code></pre><figcaption>requested 与 completed 同为 1000，且 failed 为 0，这三个数合起来才给出循环验收结果。</figcaption></figure><p class="cite"><a href="../../../../foundation/day34/records/day34-local-001/module-loop.txt">module-loop.txt</a> · 第 7001–7003 行</p></section>
+<section><h2>怎么验证</h2><p>现存记录中四个 worker 均成功，requested_loops 与 completed_loops 都为 1000，failed_loops 为 0；非法长度记录 errno=22。</p>
+<p class="boundary"><strong>证据范围</strong>　重载会清零设备内部统计，最终状态快照中的零不能用来否定此前压测结果，要回到每个阶段的日志。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day34/records/day34-local-001/concurrent-stress.txt">并发 worker 的结果</a><small>concurrent-stress.txt</small></li>
+<li><a href="../../../../foundation/day34/records/day34-local-001/module-loop.txt">装卸循环实数</a><small>module-loop.txt</small></li>
+<li><a href="../../../../foundation/day34/records/day34-local-001/fault-invalid-len.txt">坏输入的错误码</a><small>fault-invalid-len.txt</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day33.html">上一课 · 沿一次 DMA 找到实际被采到的函数</a></li><li><a href="day35.html">下一课 · 为五周驱动实验写下证据边界</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

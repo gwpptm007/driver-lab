@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把 DPDK 各站证据串成一条链 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">DPDK · 用户态如何接管一批包</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-dpdk/project-dpdk-track-summary</p><h1>把 DPDK 各站证据串成一条链</h1><p class="dek">别人问“你的转发跑通了吗”，该引用哪一个实验来回答？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">转发结论</b>
+<span class="map-verb">查索引定位</span>
+<b class="map-node">pcap → fastpath → null</b>
+<span class="map-verb">核对验收范围</span>
+<b class="map-node">协议、改写、TX 提交</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>同一个 TX 计数，能回答软件发送、内存回收和对端收包三个问题吗？</h2>
+<p>整条基础线需要对齐三个时间点。应用把一批 mbuf 提交给 TX，返回值给出当场接收的前缀；缓冲稍后才能由驱动回收；对端应用是否收到正确报文，只有对端能提供证据。把这些事件混成一个“成功”会掩盖端口和缓冲责任。</p><p>最终报告并列单端口 smoke、pcap 功能测试和 VMXNET3 真实路径。归档的技术债还记下了一个具体修复：媒体网关把长度统计移到有效的所有权窗口。这个例子解释了为什么同一句“成功发出”既不能授权应用继续读取旧指针，也不能自动变成远端交付证明。</p>
+<figure class="depth-figure"><figcaption>按时间而非按工具名整理证据</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 268" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">按时间而非按工具名整理证据</title><desc id="plate-desc">提交返回，发起进程能证明什么：本批接收前缀及短发数量，还需哪一侧证据：PMD 后续如何完成与回收。软件回放收敛，发起进程能证明什么：固定流量与规则分支匹配，还需哪一侧证据：出口字节是否符合预期。真实网卡 TX 增长，发起进程能证明什么：驱动接口观测到发送，还需哪一侧证据：链路与对端的序号/内容记录</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">发起进程能证明什么</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">还需哪一侧证据</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">提交返回</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">本批接收前缀及短发数量</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">PMD 后续如何完成与回收</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">软件回放收敛</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">固定流量与规则分支匹配</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">出口字节是否符合预期</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">真实网卡 TX</tspan><tspan x="22" dy="23">增长</tspan></text><rect x="164" y="190" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">驱动接口观测到发送</tspan></text><rect x="559" y="190" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">链路与对端的序号/内容记录</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>提交返回</h4><dl><dt>发起进程能证明什么</dt><dd>本批接收前缀及短发数量</dd><dt>还需哪一侧证据</dt><dd>PMD 后续如何完成与回收</dd></dl></div><div class="lane-step"><h4>软件回放收敛</h4><dl><dt>发起进程能证明什么</dt><dd>固定流量与规则分支匹配</dd><dt>还需哪一侧证据</dt><dd>出口字节是否符合预期</dd></dl></div><div class="lane-step"><h4>真实网卡 TX 增长</h4><dl><dt>发起进程能证明什么</dt><dd>驱动接口观测到发送</dd><dt>还需哪一侧证据</dt><dd>链路与对端的序号/内容记录</dd></dl></div></div><p class="figure-note">越过一个软件或硬件边界，就要重新说明数据是谁观察到的。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>给评审两份证据，一份 pcap→null 规则计数，一份外部收包程序按序号和字段输出。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　前者能复核规则路径和软件提交，后者才让指定业务帧的端到端交付成为可检验结论。</p><p><strong>核对</strong>　回到最终报告的实测范围和 backlog 中的 TX 长度修复，给每条结论标出计数所在对象。</p></details></div>
+<p class="sources"><a href="../../../../track-dpdk/project-dpdk-track-summary/reports/final/DPDK_TRACK_REPORT.md">各阶段真实验收口径</a> · <a href="../../../../track-dpdk/project-dpdk-track-summary/reports/final/DPDK_BACKLOG.md">发送后访问与长度统计修复</a> · <a href="../../../../track-dpdk/docs/07_DPDK_TRACK_FINAL_STATUS.md">软件与真实设备边界</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#measurement">计数、耗时与远端完成</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>一条转发链可拆成设备是否被接管、数据是否进入程序、动作有无执行、输出由谁确认。这个汇总目录把各阶段材料放在一起，方便从一句结论追到对应证据。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从 DPDK_TRACK_REPORT 找到环境、端口、应用和媒体网关各自所在的阶段。</li>
+<li>在 DPDK_PROJECT_PORTFOLIO 中挑一项主张，回到相应实验核对输入拓扑、计数或回放日志。</li>
+<li>拿 DPDK_BACKLOG 对照已知缺口，将需要对端或物理设备才能验证的内容单独标出。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>| 6 | `project-fastpath-traffic-test` | PASS_PCAP_FUNCTIONAL/FORWARDING/REWRITE | pcap + null PMD 下协议、转发、rewrite 计数闭环 |
+| 7 | `project-dpdk-media-gateway-lite` | **PASS_TRAFFIC / PASS_FORWARDING / PASS_REWRITE** | 媒体网关原型：pcap PMD 真实 UDP 流量、转发、rewrite 全部验证通过 (2026-06-07) |</code></pre><figcaption>这是总结项目的证据导航，重点读每个结果旁边写明的输入与输出拓扑。</figcaption></figure><p class="cite"><a href="../../../../track-dpdk/project-dpdk-track-summary/reports/final/DPDK_TRACK_REPORT.md">DPDK_TRACK_REPORT.md</a> · 第 37–38 行</p></section>
+<section><h2>怎么验证</h2><p>试着分别回答“能初始化端口”“命中过 UDP 改写”“对端已收到”三个问题，为每句结论选择能够覆盖它的观测点。</p>
+<p class="boundary"><strong>证据范围</strong>　这是证据索引和阶段复盘，没有额外一套转发程序。阶段报告的概括仍需用有日期的实验记录校正。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-dpdk/project-dpdk-track-summary/reports/final/DPDK_TRACK_REPORT.md">整条路线的阶段报告</a><small>DPDK_TRACK_REPORT.md</small></li>
+<li><a href="../../../../track-dpdk/project-dpdk-track-summary/reports/final/DPDK_PROJECT_PORTFOLIO.md">各站项目与产物</a><small>DPDK_PROJECT_PORTFOLIO.md</small></li>
+<li><a href="../../../../track-dpdk/project-dpdk-track-summary/reports/final/DPDK_BACKLOG.md">遗留验证项</a><small>DPDK_BACKLOG.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="project-dpdk-v17-legacy-review.html">上一课 · 把 v17 媒体面经验映射到现有实现</a></li><li><a href="../track-dpdk-advanced/index.html">延伸 · DPDK 进阶 · 规则、队列和内存放置</a></li><li><a href="../track-af-xdp/index.html">延伸 · AF_XDP · 内核与应用共享帧</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">DPDK · 用户态如何接管一批包</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

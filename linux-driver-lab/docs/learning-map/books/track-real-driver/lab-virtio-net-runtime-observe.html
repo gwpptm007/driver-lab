@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>用空闲基线解释 ping 期间的接口计数 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">真实网卡驱动 · 从源码到观测</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-real-driver/lab-virtio-net-runtime-observe</p><h1>用空闲基线解释 ping 期间的接口计数</h1><p class="dek">只发了 20 次 ping，为什么接口收包数字会多出 21？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">空闲窗口 RX 1→7</b>
+<span class="map-verb">建立背景参照</span>
+<b class="map-node">ping 窗口 RX 7→28</b>
+<span class="map-verb">对照应用侧摘要</span>
+<b class="map-node">ICMP 测试结果</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>空闲基线为何不能简单从 ping 窗口的包数里扣掉？</h2>
+<p>接口 RX 计数在一帧抵达被统计的位置时增加。ping 的摘要计的是进程发出和收到的 ICMP 请求/回复。它们的集合不同：协议控制流量和后台活动也可以进入接口，非目标帧不会出现在 ping 的回复数里。先写出两个计数器各在哪一层更新，才知道差值该怎样解释。</p><p>空闲窗口的 1→7 说明没有运行这项 ping 负载时接口仍有活动。它不保证后一窗口相同的协议、持续时间或固定的背景速率。ping 窗口 7→28 的 21 个包应先保留为该接口的总增量，再用同一时间窗内的请求标识、协议过滤或额外采样区分来源。</p>
+<figure class="depth-figure"><figcaption>把观察者放回对应层</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">把观察者放回对应层</title><desc id="plate-desc">接口起点，空闲窗口：累计 RX 为 1，ping 窗口：累计 RX 为 7。接口终点，空闲窗口：累计 RX 为 7，增量 6，ping 窗口：累计 RX 为 28，增量 21。应用层观察，空闲窗口：没有这项 ping 工作负载，ping 窗口：ping_stats 单独报告请求和应答</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">空闲窗口</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">ping 窗口</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">接口起点</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">累计 RX 为 1</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">累计 RX 为 7</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">接口终点</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">累计 RX 为 7，增量 6</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">累计 RX 为 28，增量 21</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">应用层观察</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">没有这项 ping 工作负载</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">ping_stats 单独报告请求和应答</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>接口起点</h4><dl><dt>空闲窗口</dt><dd>累计 RX 为 1</dd><dt>ping 窗口</dt><dd>累计 RX 为 7</dd></dl></div><div class="lane-step"><h4>接口终点</h4><dl><dt>空闲窗口</dt><dd>累计 RX 为 7，增量 6</dd><dt>ping 窗口</dt><dd>累计 RX 为 28，增量 21</dd></dl></div><div class="lane-step"><h4>应用层观察</h4><dl><dt>空闲窗口</dt><dd>没有这项 ping 工作负载</dd><dt>ping 窗口</dt><dd>ping_stats 单独报告请求和应答</dd></dl></div></div><p class="figure-note">两列可以证明背景收包存在，无法由此给第三行的每个请求分配唯一一帧。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>做思想实验：令第二窗口多一帧邻居解析流量，其余 ICMP 交互完全相同。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　接口增量可能多一，ping 的请求与回复数可以不变。这是解释计数偏差的一种可能性，并非这份记录已识别出的协议。</p><p><strong>核对</strong>　比较 idle 与 ping 两组快照、ping_stats.txt，再决定要采哪些带协议与时间戳的观察点以区分不同解释。</p></details></div>
+<p class="sources"><a href="../../../../track-real-driver/lab-virtio-net-runtime-observe/records/20260425_183500-idle-baseline/rx_end.txt">空闲窗口终点</a> · <a href="../../../../track-real-driver/lab-virtio-net-runtime-observe/records/20260425_184000-ping-workload/rx_end.txt">ping 窗口终点</a> · <a href="../../../../track-real-driver/lab-virtio-net-runtime-observe/records/20260425_184000-ping-workload/ping_stats.txt">应用侧 ping 记录</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#receive">通知、NAPI 与 socket</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>接口统计覆盖该接口收下的流量，ping 只认识自己的 ICMP 测试。空闲窗口和负载窗口相互参照，可以避免把背景流量全算给命令。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>在 guest 中识别 virtio-net 接口，在空闲窗口的起止点读取同一 RX 计数。</li>
+<li>在 ping 窗口使用相同字段和接口采样，同时保留 ping 自身的收发摘要。</li>
+<li>先做各窗口的结束值减开始值，再把结果与 ICMP 样本对照，标出接口计数没有提供的逐帧身份。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>28</code></pre><figcaption>这是负载窗口的结束值，减去同窗口的起点 7 后才能解释收包增量。</figcaption></figure><p class="cite"><a href="../../../../track-real-driver/lab-virtio-net-runtime-observe/records/20260425_184000-ping-workload/rx_end.txt">rx_end.txt</a> · 第 1–1 行</p></section>
+<section><h2>怎么验证</h2><p>空闲记录从 1 到 7，ping 窗口从 7 到 28，后一个窗口增量为 21。可把 ping 摘要一起打开，验证接口有流量、工作负载有回复这两个结论。</p>
+<p class="boundary"><strong>证据范围</strong>　差值无法单独说明多出的一帧是什么协议，也无法推出有几轮 NAPI。要逐帧归因需额外捕获或带标识的事件。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-real-driver/lab-virtio-net-runtime-observe/records/20260425_183500-idle-baseline/rx_start.txt">空闲窗口起点</a><small>rx_start.txt</small></li>
+<li><a href="../../../../track-real-driver/lab-virtio-net-runtime-observe/records/20260425_183500-idle-baseline/rx_end.txt">空闲窗口终点</a><small>rx_end.txt</small></li>
+<li><a href="../../../../track-real-driver/lab-virtio-net-runtime-observe/records/20260425_184000-ping-workload/rx_start.txt">ping 窗口起点</a><small>rx_start.txt</small></li>
+<li><a href="../../../../track-real-driver/lab-virtio-net-runtime-observe/records/20260425_184000-ping-workload/rx_end.txt">ping 窗口终点</a><small>rx_end.txt</small></li>
+<li><a href="../../../../track-real-driver/lab-virtio-net-runtime-observe/records/20260425_184000-ping-workload/ping_stats.txt">应用侧 ping 记录</a><small>ping_stats.txt</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-virtio-net-source-dive.html">上一课 · 沿一条 RX 路径读真实 virtio_net</a></li><li><a href="lab-virtio-net-queue-poll-observe.html">下一课 · 在一个窗口内数清回调、轮询和包</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">真实网卡驱动 · 从源码到观测</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

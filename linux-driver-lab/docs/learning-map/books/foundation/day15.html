@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>冻结一份可比较的 ARM64 基线 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day15</p><h1>冻结一份可比较的 ARM64 基线</h1><p class="dek">以后说内核变小了，究竟该和哪一次构建比？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">固定的 ARM64 配置</b>
+<span class="map-verb">构建并启动</span>
+<b class="map-node">QEMU guest</b>
+<span class="map-verb">采集运行状态</span>
+<b class="map-node">基线指标与能力项</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>为什么裁剪内核之前要同时冻结 rootfs 和观测能力？</h2>
+<p>启动后的系统由 Image、设备树、rootfs、模块和 QEMU 配置共同决定。只留下 .config，别人可以重编一个内核，却未必能重建和本轮相同的调试环境。Day15 将模块加载、debugfs、function_graph 和触发入口作为基础功能，并把 rootfs 的工具状态与内核能力分列。</p><p>perf 特别容易混淆两层。内核可以提供跟踪基础设施，但 guest 里执行 perf 还要求 rootfs 有适合目标架构的用户程序。此轮记录 perf_bin_ok=no，同时 tracing 可以工作；这提醒我们后续评估“裁剪丢了观测能力”时，应先问究竟是内核端还是命令端缺失。</p>
+<figure class="depth-figure"><figcaption>基线保存哪些独立条件</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 279" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">基线保存哪些独立条件</title><desc id="plate-desc">启动，启动产物：Image、DTB 与 rootfs，guest 内的探测：能抵达 shell，基线所覆盖的能力：最小系统可用。装载，启动产物：匹配构建的 demo_regmap.ko，guest 内的探测：触发并读 snapshot，基线所覆盖的能力：驱动与调试入口可用。观测，启动产物：内核跟踪选项与工具文件，guest 内的探测：分别检查 function_graph、perf，基线所覆盖的能力：本次跟踪可用，perf 命令缺失</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">启动产物</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">guest 内的探测</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">基线所覆盖的能力</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">启动</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">Image、DTB 与 rootfs</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">能抵达 shell</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">最小系统可用</tspan></text><path d="M8 141 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">装载</tspan></text><rect x="164" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">匹配构建的</tspan><tspan x="179" dy="23">demo_regmap.ko</tspan></text><rect x="427" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">触发并读 snapshot</tspan></text><rect x="690" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v54" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">驱动与调试入口可用</tspan></text><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">观测</tspan></text><rect x="164" y="201" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">内核跟踪选项与工具文件</tspan></text><rect x="427" y="201" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 208 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">分别检查 function_graph</tspan><tspan x="442" dy="23">、perf</tspan></text><rect x="690" y="201" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 208 v54" stroke="#825028" stroke-width="3"/><text x="705" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">本次跟踪可用，perf 命令缺</tspan><tspan x="705" dy="23">失</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>启动</h4><dl><dt>启动产物</dt><dd>Image、DTB 与 rootfs</dd><dt>guest 内的探测</dt><dd>能抵达 shell</dd><dt>基线所覆盖的能力</dt><dd>最小系统可用</dd></dl></div><div class="lane-step"><h4>装载</h4><dl><dt>启动产物</dt><dd>匹配构建的 demo_regmap.ko</dd><dt>guest 内的探测</dt><dd>触发并读 snapshot</dd><dt>基线所覆盖的能力</dt><dd>驱动与调试入口可用</dd></dl></div><div class="lane-step"><h4>观测</h4><dl><dt>启动产物</dt><dd>内核跟踪选项与工具文件</dd><dt>guest 内的探测</dt><dd>分别检查 function_graph、perf</dd><dt>基线所覆盖的能力</dt><dd>本次跟踪可用，perf 命令缺失</dd></dl></div></div><p class="figure-note">后续若同时改变两个条件，不能只凭一个 PASS 将差异归给其中一个。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>推演只给同一份 rootfs 加入可运行的 perf，保持内核二进制不变。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　变化首先体现在用户程序存在性；实际 perf smoke 是否通过，还取决于内核事件与权限。</p><p><strong>核对</strong>　分开核对 perf_bin_ok、实际 smoke 输出和内核跟踪项，并保存改变前后的 rootfs 标识。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day15/collect/guest_collect.sh">访客侧采样对象</a> · <a href="../../../../foundation/day15/RESULTS.md">基线结果与工具边界</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>基线同时固定内核配置、镜像、根文件系统和负载。相同的采集方法既要记录体积与内存，也要确认原来依赖的调试能力仍能使用。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>用 apply_config.sh 与 build.sh 准备这一日独立的 ARM64 QEMU virt 环境。</li>
+<li>在 guest 加载 demo_regmap，操作 snapshot、trigger，再检查 debugfs 与 function_graph。</li>
+<li>由 guest_collect.sh 采集运行态数据，让宿主汇总构建产物与本轮结果。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>当前未纳入 Day15 硬验收、留给后续阶段的问题：
+
+- `perf` 用户态程序尚未进入 rootfs（`perf_bin_ok=no`）
+- 这项能力顺延到 **Day17 rootfs 工具补齐** 时再处理</code></pre><figcaption>这条记录单独列出了 perf 用户程序的缺口，所以 tracing 成功与 guest 可运行 perf 要分别判定。</figcaption></figure><p class="cite"><a href="../../../../foundation/day15/RESULTS.md">RESULTS.md</a> · 第 17–20 行</p></section>
+<section><h2>怎么验证</h2><p>RESULTS.md 给出了启动、模块和跟踪能力检查结果；把一次运行对应的配置与环境同指标一起保留。</p>
+<p class="boundary"><strong>证据范围</strong>　此处结果注明 perf_bin_ok=no。内核具备跟踪能力与 rootfs 中存在可运行的 perf 是两个条件。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day15/collect/guest_collect.sh">访客侧采样对象</a><small>guest_collect.sh</small></li>
+<li><a href="../../../../foundation/day15/RESULTS.md">基线结果与工具边界</a><small>RESULTS.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day14.html">上一课 · 第一次访问外设前应确认什么</a></li><li><a href="day16.html">下一课 · 追踪 Kconfig 裁剪后的回选</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

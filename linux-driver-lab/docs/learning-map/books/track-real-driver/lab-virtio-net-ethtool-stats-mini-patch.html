@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>为真实驱动设计一个可验证的统计项 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">真实网卡驱动 · 从源码到观测</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-real-driver/lab-virtio-net-ethtool-stats-mini-patch</p><h1>为真实驱动设计一个可验证的统计项</h1><p class="dek">增加一行 ethtool 字段，如何证明它数的是想数的事件？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">目标接口</b>
+<span class="map-verb">先查 ethtool -i</span>
+<b class="map-node">可用驱动基线</b>
+<span class="map-verb">再比较修改前后</span>
+<b class="map-node">同名统计字段的增量</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>新增计数器如何从每个队列的内存走到 ethtool 一行输出？</h2>
+<p>一个可解释的私有统计量需要三项约定：在哪个事件递增、数值存在哪个实例、用户看到的名字怎样对应这块内存。在归档的 virtio_net 改动里，poll_count 随接收队列保存。每次进入 virtnet_poll 才增加，因此含义是该队列获执行的轮数，空轮询也会被数到。</p><p>真实驱动的描述表把字段名映射到结构体偏移。virtnet_get_strings 按队列展开名称，virtnet_get_ethtool_stats 按同一描述表读取数值。若名字和数值顺序脱节，命令可能照常打印，看起来合理的数字却属于另一字段。正确性检验因此要同时确认接口身份、字段出现、以及负载前后的数值语义。</p>
+<figure class="depth-figure"><figcaption>从接收队列的状态到用户空间的一行统计</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">从接收队列的状态到用户空间的一行统计</title><desc id="plate-desc">定义，队列执行路径：virtnet_rq_stats 有 poll_count，ethtool 查询路径：描述表保存名字和 offsetof。积累，队列执行路径：virtnet_poll 按当前 rq 递增，ethtool 查询路径：查询时按队列和描述项枚举。读取，队列执行路径：本队列的累计值保留，ethtool 查询路径：字段名与同一位置的数值配对</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">队列执行路径</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">ethtool 查询路径</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">定义</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">virtnet_rq_stats 有 poll_count</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">描述表保存名字和 offsetof</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">积累</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">virtnet_poll 按当前 rq 递增</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">查询时按队列和描述项枚举</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">读取</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">本队列的累计值保留</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">字段名与同一位置的数值配对</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>定义</h4><dl><dt>队列执行路径</dt><dd>virtnet_rq_stats 有 poll_count</dd><dt>ethtool 查询路径</dt><dd>描述表保存名字和 offsetof</dd></dl></div><div class="lane-step"><h4>积累</h4><dl><dt>队列执行路径</dt><dd>virtnet_poll 按当前 rq 递增</dd><dt>ethtool 查询路径</dt><dd>查询时按队列和描述项枚举</dd></dl></div><div class="lane-step"><h4>读取</h4><dl><dt>队列执行路径</dt><dd>本队列的累计值保留</dd><dt>ethtool 查询路径</dt><dd>字段名与同一位置的数值配对</dd></dl></div></div><p class="figure-note">若一次 poll 成功处理五帧，左列只增加一；要给出平均每轮的包数还需同一队列的包计数。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>纸面设定一个接收队列先空轮询一次，随后一次轮询取到五帧。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　预期 poll_count 增量为二，取包增量为五。只有计数器已经关联正确设备且能读回，才可在实机上做同样对照。</p><p><strong>核对</strong>　先核对该 Lab 的 ethtool_i_before.txt 是否取得驱动身份；再在归档快照中对照描述表、get_strings 与 get_ethtool_stats。</p></details></div>
+<p class="sources"><a href="../../../../track-real-driver/lab-virtio-net-ethtool-stats-mini-patch/docs/06_VALIDATION_AND_REVIEW.md">前后对照要求</a> · <a href="../../../../track-real-driver/lab-virtio-net-ethtool-stats-mini-patch/records/20260425_190551-ethtool-mini-patch/ethtool_i_before.txt">历史基线的实际输出</a> · <a href="../../../../track-real-driver/project-virtio-net-patch-and-trace/records/20260425_203801-virtio-net-patch-trace/patched_virtio_net.c">对照真实接收队列、NAPI 与统计快照</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#receive">通知、NAPI 与 socket</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>一个有用的统计项需要定义清楚的事件、实际增长的位置和可读出口。仅多出一个名字仍无法判定计数与业务是否相关。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>先在测试 guest 用 ethtool -i 核实接口绑定 virtio_net，同时保存 -S 的原始基线。</li>
+<li>选定统计事件并定义单位，让字段名、导出位置和事件发生处保持一致；用同一队列相同工作负载重复采样。</li>
+<li>比较 before/after 的字段列表和增量，核查原有功能仍可用。综合项目给出 poll_count 的具体改法。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>Cannot get driver information: No such device</code></pre><figcaption>本次命令没有取到目标接口，需要先恢复可用的观测对象，才能验证新字段。</figcaption></figure><p class="cite"><a href="../../../../track-real-driver/lab-virtio-net-ethtool-stats-mini-patch/records/20260425_190551-ethtool-mini-patch/ethtool_i_before.txt">ethtool_i_before.txt</a> · 第 1–1 行</p></section>
+<section><h2>怎么验证</h2><p>本 Lab 的历史基线 ethtool_i_before.txt 返回 No such device。先在能识别设备的接口上重取快照，才具备按此目录的标准评价新增字段的条件。</p>
+<p class="boundary"><strong>证据范围</strong>　这里保留了方案、采集脚本与基线尝试。综合项目中的补丁源码、原始命令输出和真正的运行通过需要分别阅读。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-real-driver/lab-virtio-net-ethtool-stats-mini-patch/scripts/collect_before.sh">怎样采集基线</a><small>collect_before.sh</small></li>
+<li><a href="../../../../track-real-driver/lab-virtio-net-ethtool-stats-mini-patch/docs/06_VALIDATION_AND_REVIEW.md">前后对照要求</a><small>06_VALIDATION_AND_REVIEW.md</small></li>
+<li><a href="../../../../track-real-driver/lab-virtio-net-ethtool-stats-mini-patch/records/20260425_190551-ethtool-mini-patch/ethtool_i_before.txt">历史基线的实际输出</a><small>ethtool_i_before.txt</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-virtio-net-queue-poll-observe.html">上一课 · 在一个窗口内数清回调、轮询和包</a></li><li><a href="project-virtio-net-patch-and-trace.html">下一课 · 将每队列的 poll 次数导出给 ethtool</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">真实网卡驱动 · 从源码到观测</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从四个实验拼出一条 AF_XDP 证据链 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">AF_XDP · 内核与应用共享帧</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-af-xdp/project-af-xdp-track-summary</p><h1>从四个实验拼出一条 AF_XDP 证据链</h1><p class="dek">一张 veth 测试表里，哪些数字能证明重定向、交付、回收分别发生过？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">XDP 动作记录</b>
+<span class="map-verb">对照</span>
+<b class="map-node">RX 交付记录</b>
+<span class="map-verb">再核对</span>
+<b class="map-node">TX 完成记录</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>四个阶段都有 PASS，合起来能证明哪一条路径？</h2>
+<p>把每项证据还原到观测处：程序挂载与切换动作、XSK 从 RX 环取得描述符、完成环归还发送地址。这些事情从内核钩子一直延伸到应用，但四个实验有各自的输入、时间窗和参数。每一份记录都能解释一个动作；跨运行累加包数不会得到端到端成功率。</p><p>把模式探测单列出来尤其重要。veth 可以证明应用按环协议交收帧；某个队列明确拒绝 ZEROCOPY，反而为“能在哪些条件下工作”增加了有用证据。要把结论迁移到物理网卡，应把选中的 netdev、队列、绑定结果和对端收到的标识放在同一份记录里。</p>
+<figure class="depth-figure"><figcaption>把不同实验放回它们的观察面</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 268" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">把不同实验放回它们的观察面</title><desc id="plate-desc">动作实验，当前能核对的事：XDP 选了哪个分支，仍需什么才能往前推：明确 XSKMAP 是否有对应队列。rings 实验，当前能核对的事：应用确实取到 RX 描述符，仍需什么才能往前推：确认发送责任是否已移交。forwarder 实验，当前能核对的事：本地 TX 的帧走回完成环，仍需什么才能往前推：对端检查相应帧的内容或标识</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">当前能核对的事</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">仍需什么才能往前推</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">动作实验</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">XDP 选了哪个分支</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">明确 XSKMAP 是否有对应队列</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">rings 实验</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">应用确实取到 RX 描述符</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">确认发送责任是否已移交</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">forwarder 实</tspan><tspan x="22" dy="23">验</tspan></text><rect x="164" y="190" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">本地 TX 的帧走回完成环</tspan></text><rect x="559" y="190" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">对端检查相应帧的内容或标识</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>动作实验</h4><dl><dt>当前能核对的事</dt><dd>XDP 选了哪个分支</dd><dt>仍需什么才能往前推</dt><dd>明确 XSKMAP 是否有对应队列</dd></dl></div><div class="lane-step"><h4>rings 实验</h4><dl><dt>当前能核对的事</dt><dd>应用确实取到 RX 描述符</dd><dt>仍需什么才能往前推</dt><dd>确认发送责任是否已移交</dd></dl></div><div class="lane-step"><h4>forwarder 实验</h4><dl><dt>当前能核对的事</dt><dd>本地 TX 的帧走回完成环</dd><dt>仍需什么才能往前推</dt><dd>对端检查相应帧的内容或标识</dd></dl></div></div><p class="figure-note">这是学习顺序；这些包没有在三次独立实验之间传递。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设拿掉 rings 的所有非零 RX 记录，只保留 XDP 动作计数和模式配置。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　仍能说明程序可挂载并进入动作分支；仅靠这些材料无法确认任何一帧被用户读取。</p><p><strong>核对</strong>　回到各阶段的 dated records，写明一个结果的来源、绑定模式和对象，然后再引用最终报告。</p></details></div>
+<p class="sources"><a href="../../../../track-af-xdp/project-af-xdp-track-summary/reports/final/AF_XDP_TRACK_REPORT.md">各阶段汇总报告</a> · <a href="../../../../track-af-xdp/project-af-xdp-track-summary/reports/final/AF_XDP_BACKLOG.md">待实卡验证事项</a> · <a href="../../../../track-af-xdp/project-af-xdp-mini-forwarder/docs/04_RETEST_20260607.md">回看原始实验</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#receive">通知、NAPI 与 socket</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>阶段总结把四次实验对齐到不同的观测点。动作计数来自 XDP，rx_packets 来自用户态读 RX，comp_packets 来自 TX 完成环。把证据放到对应对象旁边，读者才能解释它覆盖了哪一段。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>先从报告回到动作实验，分清挂载成功、分支命中与 XSKMAP 查找结果。</li>
+<li>再用 socket-rings 的 RX 记录补上交付，用 mini-forwarder 的完成计数补上发送回收。</li>
+<li>把模式探测中不支持的组合单独列出，记录拓扑和驱动条件后再比较结果。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>XDP redirect → XSKMAP → AF_XDP socket → UMEM RX ring → 用户态 poll 完整数据路径</code></pre><figcaption>这是从 XDP 到用户的学习关系；需要回到各阶段才能分别验证其中的箭头。</figcaption></figure><p class="cite"><a href="../../../../track-af-xdp/project-af-xdp-track-summary/reports/final/AF_XDP_TRACK_REPORT.md">AF_XDP_TRACK_REPORT.md</a> · 第 38–38 行</p></section>
+<section><h2>怎么验证</h2><p>用自己的话讲一遍“REDIRECT 有计数而用户态没有包”，再指出要在哪个实验增加哪一项证据。可以用最终报告与 backlog 核对。</p>
+<p class="boundary"><strong>证据范围</strong>　此目录组织前面各项记录；同一数据在汇总报告再次出现，不构成一轮新的实验。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-af-xdp/project-af-xdp-track-summary/reports/final/AF_XDP_TRACK_REPORT.md">各阶段汇总报告</a><small>AF_XDP_TRACK_REPORT.md</small></li>
+<li><a href="../../../../track-af-xdp/project-af-xdp-track-summary/reports/final/AF_XDP_BACKLOG.md">待实卡验证事项</a><small>AF_XDP_BACKLOG.md</small></li>
+<li><a href="../../../../track-af-xdp/project-af-xdp-mini-forwarder/docs/04_RETEST_20260607.md">回看原始实验</a><small>04_RETEST_20260607.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="project-af-xdp-mini-forwarder.html">上一课 · 反射一帧以后，何时才能复用它？</a></li><li><a href="../netdev/index.html">延伸 · 网络驱动 · 从 skb 到 XDP</a></li><li><a href="../track-dpdk/index.html">延伸 · DPDK · 用户态如何接管一批包</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">AF_XDP · 内核与应用共享帧</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

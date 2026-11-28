@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>跟着一个 UMEM 帧地址走完收包 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">AF_XDP · 内核与应用共享帧</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-af-xdp/lab-af-xdp-socket-rings</p><h1>跟着一个 UMEM 帧地址走完收包</h1><p class="dek">应用释放了 RX 环的槽位，为什么空闲缓冲还要专门交回去？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">FILL 中的帧地址</b>
+<span class="map-verb">供接收</span>
+<b class="map-node">UMEM 数据与 RX 描述符</b>
+<span class="map-verb">应用读完</span>
+<b class="map-node">空闲帧地址</b>
+<span class="map-verb">投回</span>
+<b class="map-node">FILL</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>RX 环放得下描述符，为什么仍可能接不到下一帧？</h2>
+<p>把环槽和帧分开数。RX 环槽是一次通知的位置，UMEM 帧是可以接收字节的空间。消费者释放 RX 槽，内核可以再填一个描述符；要让下一次接收具备存放数据的地方，FILL 上还需要一个此前由应用归还的可写帧地址。8 MiB 的地址空间也不会自动变成 FILL 上的可用条目。</p><p>沿 recycle_rx 看它先 reserve、写空帧地址，再 submit。只有发布之后，另一侧才能看见这次归还。主循环对每个描述符归还地址后，再批量 release RX 槽。如果 FILL 预留失败，源码会给出警告；仅看已释放的 RX 槽数，很容易漏掉一笔没有回来的接收资源。</p>
+<figure class="depth-figure"><figcaption>同一个帧地址与 RX 记录的不同寿命</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一个帧地址与 RX 记录的不同寿命</title><desc id="plate-desc">预投，UMEM 帧地址 A：应用把 A 发布到 FILL，RX 环中的槽位：此时尚无 A 的接收记录。接收，UMEM 帧地址 A：A 内装着一帧，暂时归应用读，RX 环中的槽位：描述符提供 A 与有效长度。消费，UMEM 帧地址 A：recycle_rx 成功把 A 还给 FILL，RX 环中的槽位：整批读完后 release 这些槽位</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">UMEM 帧地址 A</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">RX 环中的槽位</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">预投</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">应用把 A 发布到 FILL</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">此时尚无 A 的接收记录</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">接收</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">A 内装着一帧，暂时归应用读</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">描述符提供 A 与有效长度</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">消费</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">recycle_rx 成功把 A 还给 FILL</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">整批读完后 release 这些槽位</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>预投</h4><dl><dt>UMEM 帧地址 A</dt><dd>应用把 A 发布到 FILL</dd><dt>RX 环中的槽位</dt><dd>此时尚无 A 的接收记录</dd></dl></div><div class="lane-step"><h4>接收</h4><dl><dt>UMEM 帧地址 A</dt><dd>A 内装着一帧，暂时归应用读</dd><dt>RX 环中的槽位</dt><dd>描述符提供 A 与有效长度</dd></dl></div><div class="lane-step"><h4>消费</h4><dl><dt>UMEM 帧地址 A</dt><dd>recycle_rx 成功把 A 还给 FILL</dd><dt>RX 环中的槽位</dt><dd>整批读完后 release 这些槽位</dd></dl></div></div><p class="figure-note">左列管可用缓冲，右列管环的容量。把两列清空的动作并不相同。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设只 release 本批 RX 环槽，随后多轮都跳过 FILL 回填。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　现存已投递地址还能支撑一段时间；持续接收最终会受空闲帧短缺限制。首次少收发生在哪一轮取决于初始余额。</p><p><strong>核对</strong>　分别记录 rx_packets、fill_recycled 和回填警告。先确认输入持续，才把停滞归因于回收链。</p></details></div>
+<p class="sources"><a href="../../../../track-af-xdp/lab-af-xdp-socket-rings/app/af_xdp_rings.c">UMEM 初始化与 RX/FILL 循环</a> · <a href="../../../../track-af-xdp/lab-af-xdp-socket-rings/records/20260607-135550-af-xdp-socket-rings/AF_XDP_SOCKET_SMOKE.log">收包复测输出</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#burst">burst 的缓冲所有权</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>UMEM 存包的字节，环里存定位这些字节的地址或描述符。释放 RX 环的一个槽，只腾出了记录位置。内核还需要 FILL 环里有可写地址，才能继续交付新帧。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>程序把 8 MiB UMEM 切成 4096 个 2 KiB 帧。初始化时按 FILL 环容量预投一批地址，随后将 XSK 绑定到接口和队列。</li>
+<li>XDP 按队列把帧送到 socket。应用从 RX 环 peek 一批描述符，根据地址和长度读 UMEM，累计实际取出的包数。</li>
+<li>处理完一个地址就尝试放回 FILL，随后释放本批 RX 槽。只读一轮看不出缓冲耗尽，持续收包才能检验归还路径。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>#define FRAME_SIZE 2048U          // 每个 frame 2KB（一个数据包的最大长度）
+#define NUM_FRAMES 4096U          // frame 数量（UMEM 总大小 = 8MB）
+#define UMEM_SIZE ((uint64_t)FRAME_SIZE * NUM_FRAMES)</code></pre><figcaption>帧大小与帧数的乘积决定 UMEM 总字节数；FILL 环能容纳多少地址是另一项配置。</figcaption></figure><p class="cite"><a href="../../../../track-af-xdp/lab-af-xdp-socket-rings/app/af_xdp_rings.c">af_xdp_rings.c</a> · 第 82–84 行</p></section>
+<section><h2>怎么验证</h2><p>对照 AF_XDP_SOCKET_SMOKE.log 的 rx_packets 和程序中的 FILL、RX 操作。这次归档取到 49 个包。试着解释为什么不能用 4096 个 UMEM 帧推断本次处理了 4096 个包。</p>
+<p class="boundary"><strong>证据范围</strong>　这份记录验证收包和回填；发送缓冲能否重用要另看 TX 和 COMPLETION 两个环。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-af-xdp/lab-af-xdp-socket-rings/app/af_xdp_rings.c">UMEM 初始化与 RX/FILL 循环</a><small>af_xdp_rings.c</small></li>
+<li><a href="../../../../track-af-xdp/lab-af-xdp-socket-rings/app/af_xdp_kern.bpf.c">按接收队列重定向</a><small>af_xdp_kern.bpf.c</small></li>
+<li><a href="../../../../track-af-xdp/lab-af-xdp-socket-rings/records/20260607-135550-af-xdp-socket-rings/AF_XDP_SOCKET_SMOKE.log">收包复测输出</a><small>AF_XDP_SOCKET_SMOKE.log</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-xdp-redirect-basics.html">上一课 · 让同一个收包入口做出三种决定</a></li><li><a href="lab-af-xdp-zero-copy-vs-copy.html">下一课 · 区分 XDP 挂载模式与 socket 搬运模式</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">AF_XDP · 内核与应用共享帧</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

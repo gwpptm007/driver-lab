@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把枚举到的 PCI 设备接进驱动 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day23</p><h1>把枚举到的 PCI 设备接进驱动</h1><p class="dek">看到 PCI ID 后，怎样证明这次加载确实取得了设备资源？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">1af4:1110</b>
+<span class="map-verb">匹配 ID 表</span>
+<b class="map-node">day23_probe</b>
+<span class="map-verb">申请并映射</span>
+<b class="map-node">BAR0 与 BAR2 窗口</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>为什么 enable、claim 与 map 要分成三步？</h2>
+<p>pci_enable_device 让 PCI 核心准备设备资源，pci_request_regions 表达该驱动对窗口的占用，pci_iomap 才给驱动一个用于访问的 __iomem 地址。day23_bar_should_map 先检查长度和 IORESOURCE_MEM 标志，空 BAR 或非内存资源不会被当成普通内存映射。</p><p>probe 一步步获得了不同的资源，失败也要按已经成功的步骤回退。观察第二个 BAR 映射失败的路径，代码会解除第一个 BAR 的映射、释放已认领的区域、禁用设备并清理状态。成功路径读 BAR0 的第一个 dword，这提供一次可访问性检查；它还不能代替对 BAR2 协议内容的验证。</p>
+<figure class="depth-figure"><figcaption>假设 BAR2 映射失败时，哪些资源已经到手？</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 279" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">假设 BAR2 映射失败时，哪些资源已经到手？</title><desc id="plate-desc">enable 已完成，设备与 region：设备已启用，BAR0、BAR2：均未映射，应走的回退：后续失败需禁用设备。claim 并映射 BAR0，设备与 region：区域已认领，BAR0、BAR2：BAR0 有 vaddr，应走的回退：需额外解除 BAR0。映射 BAR2 失败，设备与 region：此前资源仍在，BAR0、BAR2：BAR2 无可用 vaddr，应走的回退：unmap → release → disable</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">设备与 region</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">BAR0、BAR2</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">应走的回退</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">enable 已完成</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">设备已启用</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">均未映射</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">后续失败需禁用设备</tspan></text><path d="M8 141 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">claim 并映射</tspan><tspan x="22" dy="23">BAR0</tspan></text><rect x="164" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">区域已认领</tspan></text><rect x="427" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">BAR0 有 vaddr</tspan></text><rect x="690" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v54" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">需额外解除 BAR0</tspan></text><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">映射 BAR2 失</tspan><tspan x="22" dy="23">败</tspan></text><rect x="164" y="201" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">此前资源仍在</tspan></text><rect x="427" y="201" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 208 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">BAR2 无可用 vaddr</tspan></text><rect x="690" y="201" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 208 v54" stroke="#825028" stroke-width="3"/><text x="705" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">unmap → release →</tspan><tspan x="705" dy="23">disable</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>enable 已完成</h4><dl><dt>设备与 region</dt><dd>设备已启用</dd><dt>BAR0、BAR2</dt><dd>均未映射</dd><dt>应走的回退</dt><dd>后续失败需禁用设备</dd></dl></div><div class="lane-step"><h4>claim 并映射 BAR0</h4><dl><dt>设备与 region</dt><dd>区域已认领</dd><dt>BAR0、BAR2</dt><dd>BAR0 有 vaddr</dd><dt>应走的回退</dt><dd>需额外解除 BAR0</dd></dl></div><div class="lane-step"><h4>映射 BAR2 失败</h4><dl><dt>设备与 region</dt><dd>此前资源仍在</dd><dt>BAR0、BAR2</dt><dd>BAR2 无可用 vaddr</dd><dt>应走的回退</dt><dd>unmap → release → disable</dd></dl></div></div><p class="figure-note">释放对象要跟着已完成的获取走，按编号遍历时还要跳过从未建立的映射。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>只做源码推演：分别令 pci_request_regions 与第二次 pci_iomap 失败，列出两条路径将执行的清理动作。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　两条路径都要释放私有状态；只有已经成功认领或映射的路径才应释放相应资源。</p><p><strong>核对</strong>　对照 err_unmap、err_regions 与 err_disable，再读一次正常 rmmod 的日志，标记正常与失败路径共享哪部分收尾。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day23/driver/day23_ivshmem_probe.c">匹配、映射和解绑定</a> · <a href="../../../../foundation/day23/records/day23-local-001/run-summary.md">探测与卸载记录</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#binding">从总线匹配、probe 到 BAR 映射</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>PCI 的 ID 表决定驱动愿意接哪些设备。匹配后内核调用 probe，驱动依次启用设备、申请资源并映射 BAR；失败和退出路径需要对称释放。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从 day23_pci_ids 找到匹配条件，在 guest 加载模块并找到 probe 日志。</li>
+<li>跟踪 BAR0、BAR2 的长度和标志，再读 pci_iomap 的返回检查。</li>
+<li>卸载时观察 remove，核对解除映射、释放区域和禁用设备的对应顺序。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>vaddr = pci_iomap(d-&gt;pdev, bar, 0);
+if (!vaddr) {
+    dev_err(&amp;d-&gt;pdev-&gt;dev, &quot;BAR%d: pci_iomap failed\n&quot;, bar);
+    return -ENOMEM;
+}</code></pre><figcaption>pci_iomap 返回的是内核访问窗口的指针，空指针需要走错误路径；发现一个 BAR 与成功映射它是两步。</figcaption></figure><p class="cite"><a href="../../../../foundation/day23/driver/day23_ivshmem_probe.c">day23_ivshmem_probe.c</a> · 第 79–83 行</p></section>
+<section><h2>怎么验证</h2><p>归档 run-summary 中 insmod、probe、BAR0、BAR2、rmmod 逐项为 yes；可用这些步骤定位一次未来的加载失败。</p>
+<p class="boundary"><strong>证据范围</strong>　映射成功确认驱动获得窗口，具体寄存器字段和共享内存协议交给下一日验证。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day23/driver/day23_ivshmem_probe.c">匹配、映射和解绑定</a><small>day23_ivshmem_probe.c</small></li>
+<li><a href="../../../../foundation/day23/records/day23-local-001/run-summary.md">探测与卸载记录</a><small>run-summary.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day22.html">上一课 · 从 PCI 枚举确认设备存在</a></li><li><a href="day24.html">下一课 · 在 BAR2 里定义双方能读懂的数据</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

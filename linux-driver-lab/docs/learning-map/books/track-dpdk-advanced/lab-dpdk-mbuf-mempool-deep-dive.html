@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把一个 mbuf 的地址、长度和引用数读明白 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">DPDK 进阶 · 规则、队列和内存放置</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-dpdk-advanced/lab-dpdk-mbuf-mempool-deep-dive</p><h1>把一个 mbuf 的地址、长度和引用数读明白</h1><p class="dek">buf_addr 指向哪里，为什么它与实际报文开头可以不同？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">缓冲起点 buf_addr</b>
+<span class="map-verb">偏移 data_off</span>
+<b class="map-node">第一个有效字节</b>
+<span class="map-verb">按 data_len 取本段</span>
+<b class="map-node">样本为 67 字节</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>同一块缓冲为什么既有 buf_addr 和 IOVA，又有 data_off 和两个长度？</h2>
+<p>mempool 回收的是可反复使用的对象；mbuf 提供一张描述当前包的表。buf_addr 定位 CPU 眼中的段缓冲开头，buf_iova 对应设备可用的 I/O 地址，data_off 才定位这一段第一个有效字节。实验样本里两个地址数值相同，这种相等受映射方式影响，不能据此在另一环境中混用地址。</p><p>data_len 给这一段的有效范围，pkt_len 汇总全包各段。样本的 nb_segs=1，恰好使这两个长度都为 67。若将同一包拆成两个段，解析器想读跨段字段就必须拼读或先保证连续；知道总长度足够，只说明整包容得下这个字段。</p>
+<figure class="depth-figure"><figcaption>用第一份样本区分地址空间与长度空间</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">用第一份样本区分地址空间与长度空间</title><desc id="plate-desc">定位对象，缓冲视图：buf_addr 与 buf_iova，这个数回答什么：CPU 和设备各用哪个起点。定位数据，缓冲视图：data_off=128，这个数回答什么：从缓冲开头跳过多少字节。限制解引用，缓冲视图：data_len=67，这个数回答什么：此段从数据起点可连续读取多远。遍历整包，缓冲视图：pkt_len=67，nb_segs=1，这个数回答什么：要不要沿下一个段继续寻找</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">缓冲视图</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">这个数回答什么</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">定位对象</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">buf_addr 与 buf_iova</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">CPU 和设备各用哪个起点</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">定位数据</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">data_off=128</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">从缓冲开头跳过多少字节</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">限制解引用</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">data_len=67</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">此段从数据起点可连续读取多远</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">遍历整包</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">pkt_len=67，nb_segs=1</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">要不要沿下一个段继续寻找</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>定位对象</h4><dl><dt>缓冲视图</dt><dd>buf_addr 与 buf_iova</dd><dt>这个数回答什么</dt><dd>CPU 和设备各用哪个起点</dd></dl></div><div class="lane-step"><h4>定位数据</h4><dl><dt>缓冲视图</dt><dd>data_off=128</dd><dt>这个数回答什么</dt><dd>从缓冲开头跳过多少字节</dd></dl></div><div class="lane-step"><h4>限制解引用</h4><dl><dt>缓冲视图</dt><dd>data_len=67</dd><dt>这个数回答什么</dt><dd>此段从数据起点可连续读取多远</dd></dl></div><div class="lane-step"><h4>遍历整包</h4><dl><dt>缓冲视图</dt><dd>pkt_len=67，nb_segs=1</dd><dt>这个数回答什么</dt><dd>要不要沿下一个段继续寻找</dd></dl></div></div><p class="figure-note">128 以前是预留空间，67 描述有效数据。地址样本相等与包只有一段是两条独立观察。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>教学假设：仍是 67 字节的包，但头段只有 30 字节，其余位于下一段。需要从第 28 字节起读取 8 字节。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　该范围在包内却跨段。比较 28+8 与 pkt_len 会通过，比较与首段 data_len 则能发现直接连续读取的前提欠缺。</p><p><strong>核对</strong>　先复核记录的单段元数据，再沿 app/main.c 找打印字段。对照内存知识底座画出假设中的第二段边界。</p></details></div>
+<p class="sources"><a href="../../../../track-dpdk-advanced/lab-dpdk-mbuf-mempool-deep-dive/app/main.c">实际采集的 mbuf 字段</a> · <a href="../../../../track-dpdk-advanced/lab-dpdk-mbuf-mempool-deep-dive/records/20260629-210538-mbuf-mempool/SUMMARY.md">32 帧输入与八个样本</a> · <a href="../../../../track-dpdk-advanced/docs/fundamentals/02_ADVANCED_MEMORY_AND_DATA_STRUCTURES.md">包池、缓存和共享数据结构</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#mbuf">mbuf 的实际布局</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>mbuf 是描述报文的一组元数据。缓冲起点再加 data_off 才到有效数据，data_len 只描述本段，pkt_len 描述整包。mempool 管理可重复使用的对象，引用归零的 mbuf 才能被回收。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>创建 mempool 并让 RX 队列从池里取缓冲，记下池大小和 cache 配置。</li>
+<li>从 net_pcap 轮询取包，对同一对象并排读 buf_addr、buf_iova、data_off、data_len、pkt_len、nb_segs 与 refcnt。</li>
+<li>对照样本数据判断是否单段，然后按应用的释放路径还给内存池，避免继续使用已释放的指针。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>stats-&gt;rx_packets++;
+stats-&gt;rx_bytes += rte_pktmbuf_pkt_len(m);
+
+if (stats-&gt;samples_printed &lt; cfg.sample_limit) {
+    print_mbuf_sample(port_id, m, stats-&gt;samples_printed);
+    stats-&gt;samples_printed++;
+}
+
+rte_pktmbuf_free(m);</code></pre><figcaption>先按整包长度累计字节，按采样上限打印对象，最后释放当前 mbuf。</figcaption></figure><p class="cite"><a href="../../../../track-dpdk-advanced/lab-dpdk-mbuf-mempool-deep-dive/app/main.c">main.c</a> · 第 324–332 行</p></section>
+<section><h2>怎么验证</h2><p>记录共收到 32 包，打印 8 个样本。第一个样本 data_off=128、data_len=pkt_len=67、nb_segs=1、refcnt=1，足以定位本帧有效区间。</p>
+<p class="boundary"><strong>证据范围</strong>　此处看见的是 pcap 软件 PMD 创建的单段样本。buf_iova 的数值与地址相同，以及 RSS 哈希为零，都不能推导成所有真实网卡的行为。</p><div class="evidence"><h3>先预测，再核对</h3><p>首个实测样本的 data_off=128、data_len=pkt_len=67、nb_segs=1。有人打算从 buf_addr 开始解析 195 字节，把前 128 字节也算作帧头，问题出在哪里？</p><details><summary>展开推演</summary><p>把 buf_addr 看成字节地址，帧的区间是 [buf_addr+128, buf_addr+195)，共 67 字节。前面 128 字节是当前数据起点前预留的空间。若换成多段包，第一段只能按 data_len 读取，剩余内容要沿段链访问；直接从第一段指针连续读 pkt_len 字节缺少依据。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-dpdk-advanced/lab-dpdk-mbuf-mempool-deep-dive/app/main.c">mempool 与字段采样</a><small>main.c</small></li>
+<li><a href="../../../../track-dpdk-advanced/lab-dpdk-mbuf-mempool-deep-dive/records/20260629-210538-mbuf-mempool/SUMMARY.md">8 个 mbuf 样本</a><small>SUMMARY.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-dpdk-rss-multiqueue.html">下一课 · 先问设备能提供几条 RX 队列</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">DPDK 进阶 · 规则、队列和内存放置</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

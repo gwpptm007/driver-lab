@@ -1,0 +1,912 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>从一次系统调用，读到一次远端写入 · driver-lab</title>
+<style>
+:root {
+  --paper: #faf8f2; --ink: #182c29; --muted: #485c56; --rule: #c8d0c4;
+  --green: #07624c; --green-light: #e0ede3; --rust: #a04e2c; --warm: #f5e9da;
+  --mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-padding-top: 1rem; }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.75 "Source Sans 3","Microsoft YaHei","PingFang SC",sans-serif; }
+h1,h2,h3,p,figure { margin: 0; }
+a { color: var(--green); text-underline-offset: .22em; }
+a:hover { color: var(--rust); }
+a:focus-visible,button:focus-visible { outline: 3px solid #ad5d27; outline-offset: 3px; }
+button { font: inherit; cursor: pointer; }
+code,.mono { font-family: var(--mono); }
+code { font-size: .91em; overflow-wrap: anywhere; }
+figure code { font-size: .95em; }
+.shell { width: min(1216px, 100%); margin: 0 auto; padding: 0 clamp(18px,4vw,64px); }
+.mast { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 0 16px; border-bottom: 1px solid var(--ink); }
+.mast span { color: var(--muted); font-size: .85rem; }
+.mast b { color: var(--ink); font: 700 1.16rem var(--mono); letter-spacing: -.04em; margin-right: 10px; }
+.mast a,.sources { font-size: .87rem; }
+.hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: clamp(28px,5vw,76px); align-items: center; padding: clamp(36px,4.2vw,60px) 0; }
+h1,h2 { font-family: "Source Han Serif SC","Noto Serif CJK SC","Songti SC",SimSun,serif; font-weight: 700; text-wrap: balance; }
+h1 { font-size: clamp(2rem,3.4vw,3.75rem); line-height: 1.25; letter-spacing: -.055em; }
+.hero p { max-width: 34em; margin-top: 18px; color: var(--muted); }
+.overview { border-top: 2px solid var(--green); border-bottom: 1px solid var(--rule); padding: 12px 0; }
+.overview figcaption { font-size: .82rem; color: var(--muted); margin-bottom: 12px; }
+.overview svg { display:block; width:100%; height:auto; }
+.overview svg text { font: 600 17px "Microsoft YaHei",sans-serif; fill:var(--ink); }
+.overview svg .trace-label { font-size:14px; fill:var(--green); }
+.overview svg .track { fill:none; stroke:var(--green); stroke-width:2.6; stroke-linejoin:round; }
+.overview svg .track.rdma { stroke:var(--rust); }
+.overview svg circle { fill:var(--paper); stroke:var(--green); stroke-width:2.6; }
+.overview svg .rdma-dot { stroke:var(--rust); }
+.overview svg a:hover text,.overview svg a:focus-visible text { fill:var(--rust); text-decoration:underline; }
+.overview .sources a { margin:0; }
+.book { display: grid; grid-template-columns: minmax(150px,200px) minmax(0,1fr); gap: clamp(30px,6vw,96px); border-top: 1px solid var(--ink); }
+.toc { align-self: start; position: sticky; top: 24px; padding: 28px 8px 20px 0; }
+.toc p { font-size: .8rem; color: var(--muted); margin-bottom: 12px; }
+.toc a { display: block; padding: 4px 10px; border-left: 2px solid var(--rule); text-decoration: none; color: var(--muted); font-size: .91rem; }
+.toc a[aria-current],.toc a:hover { color: var(--green); border-color: var(--green); font-weight: 700; }
+article { min-width: 0; }
+.chapter { padding: 38px 0 44px; border-bottom: 1px solid var(--rule); }
+.chapter:last-child { border: 0; }
+.topic { font: 600 .82rem/1.5 var(--mono); color: var(--green); margin-bottom: 7px; }
+h2 { font-size: clamp(1.75rem,2.5vw,2.7rem); line-height: 1.32; letter-spacing: -.035em; }
+h3 { font-size: 1.12rem; margin-top: 20px; line-height: 1.5; }
+.chapter > p:not(.topic), .chapter > h3+p { margin-top: 12px; }
+.plate { margin: 22px 0 16px; background: #f0f3ea; border-top: 2px solid var(--green); padding: clamp(14px,2.4vw,28px); }
+.plate figcaption { color: var(--muted); font-size: .88rem; line-height: 1.6; margin-top: 15px; }
+.sources { line-height: 1.9; color: var(--muted); }
+.sources a { margin-right: .7rem; }
+.state-table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.state-table th,.state-table td { padding: 10px 6px; text-align: left; border-bottom: 1px solid var(--rule); font-size: .89rem; vertical-align: middle; }
+.state-table thead th { color: var(--muted); font-weight: 500; }
+.state-table th:first-child { width: 24%; }
+.state-table th:last-child { width: 19%; }
+.state-table .value { font: 700 clamp(1.3rem,2.5vw,2.25rem) var(--mono); color: var(--rust); }
+.state-table small { display:block; color:var(--muted); }
+.intro-num { color:var(--rust); font-weight:700; }
+.flowtext { display:flex; align-items:center; gap:9px; flex-wrap:wrap; font-size:.9rem; color:var(--muted); padding-bottom:12px; }
+.flowtext b { color:var(--green); }
+.flowtext i { font-style:normal; }
+.queueViz { font-family:var(--mono); }
+.queueLine { display:grid; grid-template-columns:minmax(90px,6em) 1fr; align-items:center; gap:12px; margin:13px 0; }
+.slotset { display:flex; flex-wrap:wrap; gap:5px; min-height:38px; align-items:center; }
+.skb { display:inline-grid; place-items:center; min-width:34px; height:34px; background:var(--green); color:#fff; border:1px solid var(--green); border-radius:2px; font-weight:bold; }
+.empty { color:var(--muted); font: .9rem/1.4 "Microsoft YaHei",sans-serif; }
+.queueStatus { color:var(--ink); margin:14px 0 0; }
+.controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px; }
+.controls button { padding:6px 14px; border:1px solid var(--green); border-radius:3px; background:var(--green); color:white; font-size:.9rem; }
+.controls button.secondary { background:transparent; color:var(--green); }
+.controls button:disabled { cursor:default; opacity:.42; }
+.lanes { display:grid; gap:12px; }
+.lane { display:grid; grid-template-columns:6.5em 1fr; gap:12px; align-items:baseline; padding:0 0 12px; border-bottom:1px solid var(--rule); }
+.lane:last-child { border:0; padding-bottom:0; }
+.lane b { color:var(--green); }
+.lane small { color:var(--muted); display:block; }
+.mbufs { display:flex; margin:14px 0 5px; gap:clamp(3px,1%,8px); max-width:430px; }
+.mbufs span { flex:1; min-width:0; text-align:center; padding:5px 0; background:var(--green); color:white; font:600 1rem/1.5 var(--mono); }
+.mbufs .left { background: var(--warm); color:#74391f; border:1px dashed var(--rust); }
+.readback { padding:13px 0; border-bottom:1px solid var(--rule); }
+.readback:last-of-type { border:0; }
+.readback strong { color:var(--green); }
+footer { display:flex; justify-content:space-between; gap:1em; align-items:center; border-top:1px solid var(--ink); padding:18px 0 40px; font-size:.88rem; color:var(--muted); }
+@media(max-width:760px) {
+  .hero { grid-template-columns:1fr; gap:22px; padding:34px 0 25px; }
+  .book { display:block; }
+  .toc { position:static; padding:12px 0; display:flex; flex-wrap:wrap; gap:5px 13px; border-bottom:1px solid var(--rule); }
+  .toc p { display:none; }
+  .toc a { display:inline-block; border:none; padding:2px 0; text-decoration:underline; text-underline-offset:3px; }
+  .chapter { padding:26px 0 32px; }
+  .chapter h2 { font-size:clamp(1.6rem,6.3vw,2.25rem); }
+}
+@media(max-width:450px) {
+  .state-table th,.state-table td { padding:8px 3px; font-size:.8rem; }
+  .state-table th:first-child { width:23%; }
+  .state-table small { font-size:.77rem; }
+  .lane { grid-template-columns:1fr; gap:0; }
+  .queueLine { grid-template-columns:1fr; gap:2px; }
+  .mast b { margin-right:4px; } .mast a,.mast span { font-size:.78rem; }
+}
+@media print {
+  .shell { width:auto; padding:0; } .book,.hero { display:block; } .toc,.controls,footer,.mast a { display:none; }
+  .chapter { padding:12pt 0; } .plate { break-inside:avoid; } h2,h3 { break-after:avoid; }
+}
+
+#memory .dma-figure { max-width: 42rem; margin-inline: auto; padding: .25rem 0 .75rem }
+#memory .dma-ram { border: 1px solid #739889; border-radius: .4rem; background: #f3f6ef; overflow: hidden }
+#memory .dma-ram-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .8rem; color: #075641; padding: .65rem .85rem; border-bottom: 1px solid #acbfae; font-weight: 700 }
+#memory .dma-ram-label small { color: #475c51; font-size: .8rem; font-weight: 400 }
+#memory .dma-halves, #memory .dma-trips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+#memory .dma-halves > div { display: grid; justify-items: center; gap: .35rem; padding: .8rem .12rem }
+#memory .dma-halves > div + div { border-left: 1px dashed #a0b5a7 }
+#memory .dma-halves b { color: #164c3e; font-weight: 650 }
+#memory .dma-halves code { color: inherit; background: transparent; padding: 0; font-size: .82em }
+#memory .dma-halves small { font-size: .8rem; color: #46564d }
+#memory .dma-cells { display: inline-flex; direction: ltr; border: 1px solid #bf876c; border-radius: .2rem; overflow: hidden }
+#memory .dma-cells i { background: #fbebdf; color: #863f24; font: 600 .85rem/1.25 monospace; padding: .18rem .29rem }
+#memory .dma-cells i + i { border-left: 1px solid #d9aa90 }
+#memory .dma-trips > div { display: flex; justify-content: center; align-items: center; gap: .4rem; color: #904327; min-height: 4.6rem }
+#memory .dma-trips b { font-size: .82rem; font-weight: 600 }
+#memory .dma-direction { display: block; height: 3.6rem; position: relative; border-left: 2px solid #a04e2c }
+#memory .dma-direction::after { content: ""; position: absolute; left: -5px; width: 8px; height: 8px; border-right: 2px solid #a04e2c; border-bottom: 2px solid #a04e2c; box-sizing: border-box }
+#memory .dma-down::after { bottom: 0; transform: rotate(45deg) }
+#memory .dma-up::after { top: 0; transform: rotate(225deg) }
+#memory .dma-device { display: flex; justify-content: center; align-items: baseline; flex-wrap: wrap; gap: .2rem .8rem; padding: .6rem .35rem; border: 1px solid #aa7861; border-radius: .4rem; color: #743c28; background: #f7eee5 }
+#memory .dma-device span { font-size: .9rem }
+
+#delivery .wr-sheet { max-width: 780px; margin: 0 auto; }
+#delivery .wr-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; color: #173e33; }
+#delivery .wr-heading strong { font-size: 1.05rem; }
+#delivery .wr-heading span, #delivery .wr-label, #delivery .wr-count { font-variant-numeric: tabular-nums; }
+#delivery .wr-heading span, #delivery .wr-legend { font-size: .8rem; color: #4b5d54; }
+#delivery .wr-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .32rem; margin-top: .7rem; }
+#delivery .wr-legend i { width: 16px; height: 7px; }
+#delivery .wr-legend i:nth-of-type(2) { margin-left: .55rem; }
+#delivery .wr-legend i, #delivery .wr-units i { background: #bdd4c6; border: 1px solid #93b4a1; border-radius: 2px; }
+#delivery .wr-legend .wr-tail, #delivery .wr-units .wr-tail { background: #07624c; border-color: #07533f; }
+#delivery .wr-batches { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(4px, 1.6vw, 18px); margin: 1rem 0; }
+#delivery .wr-stack { display: grid; justify-items: center; gap: .28rem; }
+#delivery .wr-label, #delivery .wr-count { font-size: .76rem; line-height: 1.3; white-space: nowrap; }
+#delivery .wr-label { color: #45584e; }
+#delivery .wr-count { color: #2c4d3f; }
+#delivery .wr-units { display: grid; grid-template-rows: repeat(7, 8px); gap: 3px; width: min(100%, 45px); }
+#delivery .wr-units i { display: block; }
+#delivery .wr-local { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .8rem; padding-top: .7rem; border-top: 1px solid #9ab5a5; }
+#delivery .wr-local strong { color: #075540; }
+#delivery .wr-local span, #delivery .wr-message, #delivery .wr-cases p { font-size: .88rem; line-height: 1.65; }
+#delivery .wr-message { display: flex; align-items: center; gap: .55rem; margin: 1rem 0; color: #55675c; }
+#delivery .wr-message span { font-size: 1.25rem; color: #07624c; line-height: 1; }
+#delivery .wr-cases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: .75rem; }
+#delivery .wr-cases > div { padding-left: .75rem; border-left: 3px solid #07624c; }
+#delivery .wr-cases > div:last-child { border-color: #a04e2c; }
+#delivery .wr-cases strong { color: #075540; }
+#delivery .wr-cases > div:last-child strong { color: #8a3e23; }
+#delivery .wr-cases p { margin: .3rem 0 0; }
+@media (max-width: 560px) { #delivery .wr-cases { grid-template-columns: 1fr; } #delivery .wr-legend { font-size: .74rem; } }
+
+.toc { max-height:calc(100vh - 48px); overflow:auto; padding-top:20px; }
+.toc .toc-group + .toc-group { margin-top:12px; }
+.toc .toc-group p { margin:0 0 3px; font-weight:600; color:var(--ink); }
+.toc a { padding-top:3px; padding-bottom:3px; }
+.loss-lab > p { margin:10px 0 14px; }
+#proof .loss-bookends { display:flex; justify-content:space-between; align-items:baseline; gap:.4rem; padding-bottom:.6rem; border-bottom:1px solid var(--rule); }
+#proof .loss-bookends span { display:flex; align-items:baseline; gap:.4rem; }
+#proof .loss-bookends b { font:700 clamp(1.7rem,4vw,3.25rem)/1.1 var(--mono); color:var(--green); }
+#proof .loss-bookends span:last-child b { color:var(--rust); }
+#proof .loss-bookends i { font-size:.84rem; color:var(--muted); font-style:normal; }
+#proof summary { padding:.6rem 0; font-weight:650; cursor:pointer; color:var(--green); }
+#proof summary:focus-visible { outline:2px solid var(--rust); outline-offset:2px; }
+#proof .loss-probe { border-bottom:1px solid var(--rule); }
+#proof .loss-probe p,#proof .loss-answer p { margin:0 0 .7rem; }
+#proof .loss-answer { border-left:3px solid var(--rust); padding:0 1rem; background:var(--warm); margin-bottom:1.3rem; }
+#proof .loss-table { width:100%; max-width:30rem; border-collapse:collapse; margin:.4rem 0 .7rem; font-size:.88rem; }
+#proof .loss-table caption { text-align:left; color:var(--muted); }
+#proof .loss-table :is(th,td) { text-align:center; padding:.25rem; border-bottom:1px solid var(--rule); font-variant-numeric:tabular-nums; }
+#proof .loss-table th:first-child { text-align:left; }
+@media(max-width:760px) {
+  .toc { display:grid; max-height:none; overflow:visible; grid-template-columns:1fr; gap:8px; padding:14px 0; }
+  .toc .toc-group,.toc .toc-group + .toc-group { margin:0; display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 12px; }
+  .toc .toc-group p { display:block; width:100%; }
+}
+@media(max-width:450px) {
+  #proof .loss-bookends span { display:block; font-size:.83rem; }
+  #proof .loss-bookends b { display:block; }
+}
+@media print { .toc { display:none; } }
+
+#binding .match-lanes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .8rem;
+}
+#binding .match-lanes > div {
+  display: grid;
+  align-content: start;
+  gap: .45rem;
+  border-top: 3px solid #37745c;
+  background: #edf3ea;
+  padding: .75rem .9rem;
+  overflow-wrap: anywhere;
+}
+#binding .match-lanes > div:nth-child(2) {
+  border-color: #a04e2c;
+  background: #faf1e9;
+}
+#binding .match-lanes small { font-size: .87em; }
+#binding .match-join {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem .65rem;
+  margin: .75rem 0 .1rem;
+  padding: .55rem;
+  border-block: 1px solid #b6c7b9;
+}
+#wake .event-lane { padding: .6rem 0 .8rem; }
+#wake .event-lane + .event-lane { border-top: 1px solid #c7c9bf; }
+#wake .event-lane ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .45rem 1.15rem;
+  padding: 0;
+  margin: .5rem 0 0;
+  list-style: none;
+  counter-reset: event-step;
+}
+#wake .event-lane li {
+  position: relative;
+  counter-increment: event-step;
+  margin: 0;
+  padding: .5rem .65rem;
+  background: #f0f4ec;
+  border-left: 2px solid #37745c;
+}
+#wake .event-lane li::before { content: counter(event-step) " · "; color: #42694d; font-weight: 700; }
+#refill .rx-board { padding: .2rem 0; }
+#refill .rx-instruction { margin: 0 0 .9rem; }
+#refill .rx-tiles {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: .5rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+}
+#refill .rx-tiles li {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: .15rem;
+  margin: 0;
+  padding: .65rem;
+  border: 1px solid #b9c9b4;
+  border-top: 3px solid #37745c;
+  background: #edf3ea;
+}
+#refill .rx-tiles li[data-mode="done"] { background: #fbefe4; border-color: #bb8d69; border-top-color: #a04e2c; }
+#refill .rx-tiles li[data-mode="empty"] { background: #f4f2ed; border-style: dashed; border-color: #898980; }
+#refill .rx-mode { font-size: .83em; font-weight: bold; }
+#refill .rx-buffer { margin-top: .2rem; padding-top: .18rem; border-top: 1px solid #bdbeb4; font-size: .88em; }
+#refill .rx-readout p { margin: .3rem 0; }
+#refill .rx-readout { padding-top: .65rem; }
+#refill #refill-meters { font-size: .88em; }
+#refill button:disabled { opacity: .55; cursor: default; }
+@media (max-width: 620px) {
+  #wake .event-lane ol { grid-template-columns: 1fr; }
+  #binding .match-lanes { grid-template-columns: 1fr; }
+  #refill .rx-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* 用相同的三个问题对齐收包路径，小屏逐段阅读 */
+.net-boundary { display:flex; flex-wrap:wrap; gap:.35rem .85rem; align-items:baseline; font-size:.91rem; }
+.net-boundary b,.net-paths h3,.driver-sequence strong,.vq-cycle b,.vq-backends dt { color:var(--green); }
+.net-paths,.driver-sequence,.vq-cycle { list-style:none; padding:0; margin:0; }
+.net-paths { margin:.8rem 0; border-top:1px solid var(--rule); }
+.net-paths li { padding:12px 0; border-bottom:1px solid var(--rule); }
+.net-paths h3 { margin:0 0 .4rem; font-size:1rem; }
+.net-paths dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.1rem; margin:0; }
+.net-paths dt,.driver-sequence span { display:block; color:var(--muted); font-weight:600; font-size:.81rem; }
+.net-paths dd,.vq-backends dd { margin:0; }
+.net-paths dd,.driver-sequence li,.vq-cycle li,.vq-backends dd { font-size:.93rem; }
+.driver-sequence li { display:grid; grid-template-columns:minmax(5em,.55fr) minmax(0,1fr) minmax(0,1.55fr); gap:.35rem 1rem; border-top:1px solid var(--rule); padding:.8rem 0; }
+.driver-sequence li:first-child { border-top:0; padding-top:0; }
+.driver-sequence span { margin-bottom:.15rem; }
+.vq-cycle { border-left:2px solid var(--green); margin-left:.3rem; }
+.vq-cycle li { display:grid; grid-template-columns:minmax(5.75em,auto) 1fr; gap:.3rem .8rem; position:relative; padding:0 0 1rem 1.1rem; }
+.vq-cycle li:last-child { padding-bottom:0; }
+.vq-cycle li::before { content:""; position:absolute; left:-6px; top:.55em; width:10px; height:10px; box-sizing:border-box; background:var(--paper); border:2px solid var(--green); border-radius:50%; }
+.vq-backends { margin:.5rem 0 0; }
+.vq-backends > div { display:grid; grid-template-columns:9rem 1fr; gap:.15rem 1rem; border-bottom:1px solid var(--rule); padding:.65rem 0; }
+.vq-backends dt { font-weight:700; }
+.net-question { margin:1rem 0 0; border-block:1px solid var(--rule); padding:.65rem 0; }
+.net-question summary { cursor:pointer; color:var(--green); font-weight:600; }
+.net-question summary:focus-visible { outline:2px solid var(--rust); outline-offset:2px; }
+.net-question p { margin:.5rem 0 .1rem; }
+:is(#paths,#real-driver,#virtqueue) code { overflow-wrap:anywhere; }
+@media (max-width:640px) {
+  .net-paths dl { grid-template-columns:1fr; gap:.45rem; }
+  .net-paths dl > div { display:grid; grid-template-columns:3.25em 1fr; gap:.3rem; align-items:baseline; }
+  .driver-sequence li,.vq-backends > div { grid-template-columns:1fr; }
+  .driver-sequence li > div { margin-top:.25rem; }
+  .vq-cycle li { grid-template-columns:1fr; }
+}
+
+#one-write .write-swim { width:100%; border-collapse:collapse; table-layout:fixed; font-size:.93rem; line-height:1.6; }
+#one-write .write-swim caption { text-align:left; margin-bottom:.55rem; font-size:.88rem; color:var(--muted); }
+#one-write .write-swim th, #one-write .write-swim td { padding:.65rem .75rem; text-align:left; vertical-align:top; overflow-wrap:anywhere; }
+#one-write .write-swim th { color:var(--green); border-bottom:2px solid var(--green); }
+#one-write .write-swim td { border-bottom:1px solid var(--rule); }
+#one-write .write-swim td+td, #one-write .write-swim th+th { border-left:1px solid var(--rule); }
+#one-write .write-swim td b, #one-write .write-swim td span { display:block; }
+#one-write .write-swim .write-connect { text-align:center; background:var(--green-light); }
+#placement .rss-flows, #placement .rss-queues { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem; }
+#placement .rss-flows > div, #placement .rss-queues > div { padding:.65rem .8rem; border-left:3px solid var(--green); background:var(--paper); }
+#placement .rss-flows span, #placement .rss-flows strong, #placement .rss-queues span { display:block; }
+#placement .rss-flows span, #placement .rss-queues span { color:var(--muted); font-size:.88rem; }
+#placement .rss-flows strong, #placement .rss-queues strong { color:var(--green); }
+#placement .rss-queues { margin-top:.85rem; }
+#placement .rss-meter { margin:.65rem 0 .2rem; height:.55rem; border-radius:2px; overflow:hidden; background:#d6dfd0; }
+#placement .rss-meter i { display:block; height:100%; background:var(--green); }
+#placement .controls button[aria-pressed="true"] { background:var(--green); color:white; }
+#placement #rss-result { margin-top:.8rem; }
+@media(max-width:450px) {
+  #one-write .write-swim th, #one-write .write-swim td { padding:.5rem .35rem; }
+  #placement .rss-flows, #placement .rss-queues { gap:.4rem; }
+  #placement .rss-flows > div, #placement .rss-queues > div { padding:.45rem .4rem; }
+}
+</style>
+</head>
+<body>
+<div class="shell" id="top">
+<header class="mast"><span><b>driver-lab</b> / 连续图解</span><a href="atlas.html">全仓分册 ↗</a></header>
+<main>
+<div class="hero">
+  <div>
+    <h1>从一次系统调用，<br>读到一次远端写入</h1>
+    <p>先追一个值，再追一块内存、一个包和一条远端记录。每一站都看同一件事：数据交给了谁，什么现象能证明交接完成？</p>
+    <p class="sources">按目录学习可直接去<a href="books/foundation/index.html">基础 35 天</a>、<a href="books/netdev/index.html">netdev 15 阶段</a>，或在<a href="atlas.html#lookup">全仓书架查找子项目</a>。</p>
+  </div>
+  <figure class="overview" aria-label="本篇连续图解的学习关系">
+    <figcaption>本篇学习路线 · 从左向右读，点击站点进入对应章节</figcaption>
+    <svg viewBox="0 0 450 223" role="group" aria-labelledby="map-title map-desc">
+      <title id="map-title">从驱动基础分出网络和内存两条学习线</title>
+      <desc id="map-desc">网卡队列引向真实驱动与虚拟网络、AF_XDP、DPDK。DMA 的内存知识引向 RDMA。DPDK 与 RDMA 在 Gateway 汇合。连线表示学习关系。</desc>
+      <path class="track" d="M16 85 H251 M129 85 L170 42 H251 M129 85 L172 128 H297 L349 157 H399"/>
+      <path class="track rdma" d="M16 85 V153 L57 189 H295 L349 157"/>
+      <a href="#state"><circle cx="16" cy="85" r="5"/><text x="28" y="111">驱动基础</text></a>
+      <a href="#refill"><circle cx="129" cy="85" r="5"/><text x="76" y="63">网卡队列</text></a>
+      <a href="#real-driver"><circle cx="251" cy="42" r="5"/><text x="198" y="25">真实驱动与虚拟网</text></a>
+      <a href="#paths"><circle cx="251" cy="85" r="5"/><text x="262" y="90">AF_XDP</text></a>
+      <a href="#paths"><circle cx="251" cy="128" r="5"/><text x="221" y="116">DPDK</text></a>
+      <a href="#memory"><circle class="rdma-dot" cx="64" cy="189" r="5"/><text x="34" y="214">DMA 内存</text></a>
+      <a href="#one-write"><circle class="rdma-dot" cx="251" cy="189" r="5"/><text x="229" y="214">RDMA</text></a>
+      <a href="#delivery"><circle cx="399" cy="157" r="5"/><text x="353" y="142">Gateway</text><text class="trace-label" x="353" y="181">写入与核验</text></a>
+    </svg>
+    <p class="sources">从 <a href="../../../kernel-src/README.md">QEMU / BusyBox</a> 起步，沿途核对<a href="#proof">追踪与计数</a>。</p>
+  </figure>
+</div>
+<div class="read-across" style="border-top:1px solid #adbeb2;padding:14px 0">深入原理　<a href="principles/kernel.html">内核里的执行、内存与收包</a>　·　<a href="principles/dpdk.html">DPDK 的内存、队列与并发</a></div>
+<div class="book">
+<nav aria-label="篇内目录" class="toc">
+  <div class="toc-group"><p>从应用到设备</p>
+    <a href="#state">一次系统调用</a><a href="#binding">驱动怎样绑定</a><a href="#wake">中断与唤醒</a><a href="#memory">两种内存地址</a>
+  </div>
+  <div class="toc-group"><p>一帧数据的去向</p>
+    <a href="#refill">RX 描述符与补缓冲</a><a href="#queue">NAPI 取包</a><a href="#real-driver">真实 virtio_net</a><a href="#virtqueue">guest 与后端交接</a><a href="#paths">三条收包路径</a><a href="#placement">流、队列与核</a>
+  </div>
+  <div class="toc-group"><p>远端写入与取证</p>
+    <a href="#one-write">单笔 RDMA WRITE</a><a href="#delivery">批尾与业务回执</a><a href="#proof">100 帧为何只收 97 帧</a>
+  </div>
+</nav>
+<article>
+<section class="chapter" id="state">
+  <p class="topic">foundation / Day02–03</p>
+  <h2>同样写入 37，下次能读回多少？</h2>
+  <p>应用打开 <code>/dev/demo</code>，分别发起 SET 和 GET。内核依照设备注册的 <code>file_operations</code> 找到 ioctl 回调。两次进入的是同一个函数，两次运行中的局部变量却有各自的寿命。</p>
+  <figure class="plate">
+    <div class="flowtext"><b>应用</b><i aria-hidden="true">→</i><span>SET 37</span><i aria-hidden="true">→</i><span>回调返回</span><i aria-hidden="true">→</i><span>再次调用 GET</span></div>
+    <table class="state-table"><thead><tr><th scope="col">实验</th><th scope="col">SET 把 37 写到了哪里</th><th scope="col">GET 读回</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Day02</th><td><code>kernel_value</code><small>驱动的静态变量，跨调用保留</small></td><td class="value">37</td></tr>
+      <tr><th scope="row">Day03</th><td><code>int val = 88</code><small>这次写入局部变量，下次进入重新初始化</small></td><td class="value">88</td></tr>
+    </tbody></table>
+    <figcaption>源码推演。假设设备已启用，只把测试程序写入的值改为 37。原版 Day03 恰好写 88，一次成功输出很难看出状态究竟存在哪里。</figcaption>
+  </figure>
+  <p>回调里的值可以跨调用保存。再往前追，在应用第一次打开设备以前，内核怎么知道该让哪一个驱动来管理它？</p>
+  <p class="sources"><a href="../../foundation/day02/demo.c">Day02 的静态变量</a><a href="../../foundation/day03/demo.c">Day03 的局部变量</a><a href="../../foundation/day08/demo_pdrv.c">platform 的 probe</a></p>
+  <p class="sources">深入原理 · <a href="principles/kernel.html#entry">从 fd 到回调，再分清一次调用与一次设备的寿命</a></p>
+</section>
+
+<section class="chapter" id="binding">
+  <p class="topic">foundation / Day08、Day22–23</p>
+  <h2>驱动加载了，设备就能用了吗？</h2>
+  <p>上一站里，应用已经能打开设备。往前倒一步，内核先得把一个具体设备交给合适的驱动。Day08 在同一个模块里先注册 platform 设备，再注册 platform 驱动，用相同的名字让总线找到配对。</p>
+  <figure class="plate">
+    <div class="match-lanes">
+      <div><strong>设备这边</strong><span><code>platform_device_register</code></span><small>提供设备名、内存和 IRQ 资源</small></div>
+      <div><strong>驱动这边</strong><span><code>platform_driver_register</code></span><small>登记驱动名、probe 和 remove 回调</small></div>
+    </div>
+    <div class="match-join"><span>两边同名，platform 总线调用</span><b>demo_probe()</b></div>
+    <figcaption>probe 取得资源并建立设备私有状态。卸载时，本例先注销驱动，进入 remove 并释放托管资源，再注销设备，由设备的 release 回调收尾。</figcaption>
+  </figure>
+  <p><strong>换成 PCI 设备看同一件事。</strong> Day22 的 ivshmem 模型可以先被 PCI 总线枚举；Day23 通过厂商 ID 和设备 ID 匹配，进入 <code>day23_probe()</code> 后才启用设备、申请区域，并用 <code>pci_iomap()</code> 把设备通过 BAR（基址寄存器）暴露的窗口映射给内核。想验证绑定，可在 <code>lspci -k</code> 中找实际使用的驱动，再到内核日志核对 probe 和 BAR 映射结果。如果只有设备 ID，没有绑定日志，就只能确认总线发现了它。probe 若失败，模块仍可能已加载，此设备也可能尚未绑定。</p>
+  <p class="sources"><a href="../../foundation/day08/demo_pdrv.c">platform 注册和解绑</a><a href="../../foundation/day22/README.md">PCI 枚举实验</a><a href="../../foundation/day23/driver/day23_ivshmem_probe.c">PCI ID 与 BAR 映射</a></p>
+  <p class="sources">深入原理 · <a href="principles/dpdk.html#setup">同一个 PCI 功能，如何从 Linux 驱动交给 PMD</a></p>
+</section>
+
+<section class="chapter" id="wake">
+  <p class="topic">foundation / Day05、Day11、Day25</p>
+  <h2>事件来了，谁应该醒？</h2>
+  <p>设备或驱动产生事件后，“CPU 进入中断处理函数”和“读设备的进程获得结果”发生在不同的上下文。观察下面两个实验，顺着每一行分别追一次。</p>
+  <figure class="plate">
+    <div class="event-lane">
+      <b>Day11 · 追中断</b>
+      <ol><li>用户向 proc 入口写入次数，驱动软件注入 IRQ</li><li>上半部计数、记录时间、安排工作</li><li>工作线程取走累积事件，更新统计</li></ol>
+    </div>
+    <div class="event-lane">
+      <b>Day05 · 追一次阻塞读</b>
+      <ol><li>没有结果时，读进程进入 waitqueue</li><li>另一个进程写入，驱动安排 workqueue 处理</li><li>worker 写好结果，设置 <code>data_ready</code> 并唤醒；读进程重新检查条件，再取数据</li></ol>
+    </div>
+    <figcaption>两行对应两套驱动。Day11 每进一次中断处理函数，<code>irq_count</code> 加一。worker 可以一次取走多个积压事件，<code>work_runs</code> 只给这一批加一。Day05 则可以先启动阻塞读，再从另一个终端写入，观察结果何时出现。</figcaption>
+  </figure>
+  <p>Day25 又换了事件来源。测试工具向 QEMU EDU 的寄存器写入触发值后，设备发出 MSI。仓库记录了驱动 IRQ 计数和 <code>/proc/interrupts</code> 对应行均从 0 增至 1。这份证据说明处理函数收到了中断；应用要确认某个结果，还得检查对应的就绪条件或内容。</p>
+  <p class="sources"><a href="../../foundation/day11/demo_irq_wq.c">中断处理与延后工作</a><a href="../../foundation/day05/demo.c">阻塞读与条件唤醒</a><a href="../../foundation/day25/README.md">EDU MSI 实验</a><a href="../../foundation/day25/records/day25-local-001/run-summary.md">中断前后计数记录</a></p>
+  <p class="sources">深入原理 · <a href="principles/kernel.html#wait">切换读者和 worker 的先后顺序，观察唤醒与结果交付</a></p>
+</section>
+
+<section class="chapter" id="memory">
+  <p class="topic">PCIe 与 DMA</p>
+  <h2>同一块内存，为什么要给两个地址？</h2>
+  <p>Day29 的驱动向内核申请一块 DMA 缓冲。内核给 CPU 一个指针 <code>dma_virt</code>，同时给 EDU 设备一个可用的 DMA 地址 <code>dma_handle</code>。驱动用前者填数据，用后者加上区域偏移写设备寄存器。一块内存由此能被双方访问。</p>
+  <figure class="plate">
+    <div class="dma-figure">
+      <div class="dma-ram">
+        <div class="dma-ram-label">Guest RAM <small>一次分配，分为源区和目标区</small></div>
+        <div class="dma-halves">
+          <div><b>源区 <code>src</code></b><span class="dma-cells" aria-label="十六进制字节 2A 2B 2C"><i>2A</i><i>2B</i><i>2C</i></span><small>CPU 先写入</small></div>
+          <div><b>目标区 <code>dst</code></b><span class="dma-cells" aria-label="完成后为十六进制字节 2A 2B 2C"><i>2A</i><i>2B</i><i>2C</i></span><small>CPU 最后读回</small></div>
+        </div>
+      </div>
+      <div class="dma-trips">
+        <div><span class="dma-direction dma-down" aria-hidden="true"></span><b>第一次搬入设备</b></div>
+        <div><span class="dma-direction dma-up" aria-hidden="true"></span><b>第二次搬回主存</b></div>
+      </div>
+      <div class="dma-device"><b>QEMU EDU</b><span>设备内部缓冲区</span></div>
+    </div>
+    <figcaption>用种子 <code>0x2A</code> 举例，图中只展开开头三个字节。驱动先清零主存缓冲，再填源区；目标区画的是第二次搬运完成后的内容。</figcaption>
+  </figure>
+  <p><strong>怎样证明搬对了？</strong> 两次操作都请求中断。IRQ 计数可以说明有完成通知；驱动随后逐字节比较源区与目标区，发现不同就记录首个不匹配的位置。即使通知数符合预期，内容是否一致仍由这次比较判断。</p>
+  <p class="sources"><a href="../../foundation/day29/driver/day29_edu_dma.c">查看源区填充、两次 DMA 和逐字节比对</a> · <a href="../../foundation/day29/README.md">Day29 实验与验收说明</a></p>
+  <p class="sources">深入原理 · <a href="principles/kernel.html#mm">用页表、VMA 和设备映射追三种地址</a></p>
+</section>
+
+<section class="chapter" id="refill">
+  <p class="topic">netdev / Stage04</p>
+  <h2>收完一帧，为什么还要给 RX 环补缓冲？</h2>
+  <p>把描述符和数据分开看。环上的槽记录缓冲区的 DMA 地址、容量、已收长度和归属，帧的字节写在槽指向的缓冲区。Stage04 用软件回环模拟设备写入，保留了驱动预先投递缓冲、NAPI 取包以及补充缓冲的过程。</p>
+  <figure class="plate">
+    <div class="rx-board">
+      <p class="rx-instruction">图中把环缩成四槽，走过槽 3 后回到槽 0。先送入一帧，再看 poll 与补充缓冲分别改变了什么。</p>
+      <ol id="refill-slots" class="rx-tiles" aria-label="四个 RX 描述符">
+        <li data-mode="posted"><b>槽 0</b><code class="rx-mode">POSTED</code><span class="rx-owner">设备可写</span><span class="rx-buffer">指向缓冲 B0</span></li>
+        <li data-mode="posted"><b>槽 1</b><code class="rx-mode">POSTED</code><span class="rx-owner">设备可写</span><span class="rx-buffer">指向缓冲 B1</span></li>
+        <li data-mode="posted"><b>槽 2</b><code class="rx-mode">POSTED</code><span class="rx-owner">设备可写</span><span class="rx-buffer">指向缓冲 B2</span></li>
+        <li data-mode="posted"><b>槽 3</b><code class="rx-mode">POSTED</code><span class="rx-owner">设备可写</span><span class="rx-buffer">指向缓冲 B3</span></li>
+      </ol>
+      <div class="controls" id="refill-controls" hidden>
+        <button type="button" id="refill-rx">送入一帧</button>
+        <button type="button" id="refill-poll" class="secondary" disabled>poll 交给协议栈</button>
+        <button type="button" id="refill-put" class="secondary" disabled>补入新缓冲</button>
+        <button type="button" id="refill-reset" class="secondary">复位四槽</button>
+      </div>
+      <div class="rx-readout" id="refill-live" role="status" aria-live="polite" aria-atomic="true">
+        <p id="refill-status">四个槽已各自挂好一个空缓冲，可以收帧。</p>
+        <p id="refill-meters">可写 4 · 待 poll 0 · 空槽 0 · 无槽丢帧 0</p>
+      </div>
+    </div>
+    <figcaption>跟着槽 0 读一圈：POSTED 时设备能写 B0；帧写完后变为 DONE，CPU 接手；poll 取下 B0、解除 DMA 映射并把 skb 交给协议栈，槽变为 EMPTY；驱动再把新缓冲 B4 映射到槽 0，回到 POSTED。图中把 poll 和补缓冲分成两步，源码在同一次 poll 中紧接着尝试补充。</figcaption>
+  </figure>
+  <p><strong>如果一直只收包呢？</strong> 连送四帧以后，四个缓冲都有数据等 CPU 处理。第五帧从写入位置绕环一圈也找不到可写槽，<code>rx_no_desc_drop</code> 加一。此时即便 poll 交出一帧，空槽也还不能收包；等补上新缓冲，下一帧才有地方写。分配 skb 或建立 DMA 映射失败时，源码会让 <code>rx_refill_fail</code> 加一，该槽仍然空着。看这两个增量的先后，可以区分补缓冲失败与后来确实有帧因无槽可写而丢弃。</p>
+  <p class="sources"><a href="../../netdev/stage04_ring_dma/driver/netdev_stage04.c">描述符、stage04_poll 与补缓冲</a><a href="../../netdev/stage04_ring_dma/README.md">Stage04 实验与计数器</a></p>
+  <p class="sources">深入原理 · <a href="principles/dpdk.html#descriptors">对照 PMD 的描述符、DMA 缓冲与补位时机</a></p>
+</section>
+
+<section class="chapter" id="queue">
+  <p class="topic">netdev / Stage03</p>
+  <h2>来了五个包，一轮 poll 能取几个？</h2>
+  <p>上一站跟一个槽走完了收包和补位。现在让五个包一起到达，观察 CPU 一次愿意处理几个。Stage03 用软件网卡把发送的帧环回。direct 模式直接把接收用的 skb 交给内核；napi 模式先把 skb 放进 <code>pending_rxq</code>，模拟中断调度 NAPI，再由 poll 按预算取包。</p>
+  <figure class="plate queueViz">
+    <div class="flowtext"><b>教学网卡</b><i aria-hidden="true">→</i><span>待收队列</span><i aria-hidden="true">→</i><span>poll</span><i aria-hidden="true">→</i><span>内核协议栈</span></div>
+    <div class="queueLine"><strong>待处理</strong><div id="pending" class="slotset"><span class="skb">1</span><span class="skb">2</span><span class="skb">3</span><span class="skb">4</span><span class="skb">5</span></div></div>
+    <div class="queueLine"><strong>已交给协议栈</strong><div id="handled" class="slotset"><span class="empty">空</span></div></div>
+    <p id="queue-result" class="queueStatus" aria-live="polite">还未轮询，5 个包等待处理。</p>
+    <div class="controls" hidden id="queue-controls"><button type="button" id="poll">执行一轮 poll</button><button class="secondary" type="button" id="reset" disabled>重新推演</button></div>
+    <figcaption>设定已有 5 个包、预算为 2、期间没有新包。三轮依次取 2、2、1 个，前两轮填满预算且仍有积压。图用于推演代码分支，实验的真实计数由 debugfs 给出。</figcaption>
+  </figure>
+  <p>把输入保持一致，切换 direct 和 napi。接收程序在两种模式下都能拿到帧，只有 napi 分支会让这个驱动的 <code>pending_enqueued</code> 和 <code>napi_poll_count</code> 增长。带着“哪个函数在取包”去读真实驱动，可以从教学版的 <code>stage03_napi_poll()</code> 找到 <code>virtio_net</code> 的 <code>virtnet_poll()</code>。</p>
+  <p class="sources"><a href="../../netdev/stage03_napi_poll/driver/netdev_stage03.c">入队和 poll 的代码</a><a href="../../netdev/stage03_napi_poll/docs/03_ACCEPTANCE.md">两种模式的计数</a><a href="../../track-real-driver/lab-virtio-net-source-dive/docs/04_STAGE_MAPPING.md">真实驱动对照</a></p>
+  <p class="sources">深入原理 · <a href="principles/kernel.html#receive">从 NAPI 预算追到 socket 读者被调度</a></p>
+</section>
+
+<section class="chapter" id="real-driver" aria-labelledby="real-driver-title">
+  <p class="topic">教学网卡 / Linux virtio_net 驱动</p>
+  <h2 id="real-driver-title">真实网卡驱动凭什么知道该收包了？</h2>
+  <p>沿着 guest 收包方向读。Stage03 把 skb 放进自己的待处理队列，模拟一次接收通知。换到 virtio_net，guest 先把空缓冲交给后端。后端写入一帧并登记完成，guest 驱动才有内容可取。</p>
+  <figure class="plate">
+    <ol class="driver-sequence">
+      <li><strong>有完成项</strong><div><span>教学网卡</span>待处理队列里有 skb，驱动模拟接收中断。</div><div><span>virtio_net</span>后端交还写好的接收缓冲。需要通知时，guest 的接收队列回调 <code>skb_recv_done()</code> 得到运行机会。</div></li>
+      <li><strong>安排轮询</strong><div><span>教学网卡</span>安排一次 NAPI。队列里连续来了几帧，可以留给一次轮询一起处理。</div><div><span>virtio_net</span><code>virtqueue_napi_schedule()</code> 在成功取得调度权后先关闭该队列回调，再安排 NAPI，避免重复唤醒。</div></li>
+      <li><strong>按预算取包</strong><div><span>教学网卡</span><code>stage03_napi_poll()</code> 从待处理队列逐个取 skb，交给 <code>netif_receive_skb()</code>。</div><div><span>virtio_net</span><code>virtnet_poll()</code> 调用 <code>virtnet_receive()</code>。后者用 <code>virtqueue_get_buf()</code> 或带上下文的版本取出已完成的缓冲，最多处理 budget 个包。普通收包分支里，<code>receive_buf()</code> 把构造好的 skb 交给 <code>napi_gro_receive()</code>。</div></li>
+      <li><strong>准备下一轮</strong><div><span>教学网卡</span>记录本轮处理数和队列余量，处理满预算时让 NAPI 继续轮询。</div><div><span>virtio_net</span>空位达到阈值就调用 <code>try_fill_recv()</code> 补充接收缓冲。未用满预算时尝试完成 NAPI 并恢复回调，交接间又有完成项就重新调度。</div></li>
+    </ol>
+    <figcaption>从上往下读事件，从左到右对照实现。前端预先提供缓冲，后端才能写入下一帧；即使应用仍在运行，长期补不回缓冲也会影响后续收包。</figcaption>
+  </figure>
+  <details class="net-question"><summary>接口收包数从 7 变成 28，能推出轮询了 21 次吗？</summary><p>这次 ping 实验的 <code>eth0/rx_packets</code> 增加了 21，说明观察期间接口记了 21 个收包。一次轮询可批量处理多帧，也可能没取到帧。要数轮询次数，应对照同一接收队列在窗口前后的 <code>poll_count</code>；仓库保留了在 <code>virtnet_poll()</code> 入口计数的源码快照。</p></details>
+  <p class="sources"><a href="../../netdev/stage03_napi_poll/driver/netdev_stage03.c">Stage03 的调度和 poll</a><a href="../../track-real-driver/project-virtio-net-patch-and-trace/records/20260425_203801-virtio-net-patch-trace/patched_virtio_net.c">virtio_net 接收和补缓冲源码快照</a><a href="../../track-real-driver/lab-virtio-net-runtime-observe/records/20260425_184000-ping-workload/rx_start.txt">实测起点 7</a><a href="../../track-real-driver/lab-virtio-net-runtime-observe/records/20260425_184000-ping-workload/rx_end.txt">实测终点 28</a></p>
+  <p class="sources">深入原理 · <a href="principles/kernel.html#sync">硬中断、软中断及工作线程分别适用哪些锁</a></p>
+</section>
+
+<section class="chapter" id="virtqueue" aria-labelledby="virtqueue-title">
+  <p class="topic">virtio / split virtqueue / vhost</p>
+  <h2 id="virtqueue-title">guest 发出一帧，什么时候能拿回这块内存？</h2>
+  <p>现在把方向转为 guest 发包。假设帧已放在 guest 内存里，描述符链的头编号是 7。描述符告诉后端去哪里读、读多长。下图跟着编号 7 走一圈，看看 guest 和后端何时能使用同一块缓冲。</p>
+  <figure class="plate">
+    <ol class="vq-cycle">
+      <li><b>guest 提交</b><div>写好帧和描述符，将头编号 <code>7</code> 放进可用环 <code>avail</code>，再推进可用索引。此时缓冲交给后端，guest 不能改写。</div></li>
+      <li><b>按需 kick</b><div>若后端要求通知，guest 发出 kick，提醒后端查看可用环。通知可以合并或抑制，帧内容仍在描述符指向的内存中。</div></li>
+      <li><b>后端处理</b><div>后端从可用环读到 <code>7</code>，沿描述符链读出这帧并交给发送路径。后端用完缓冲后，将头编号写进已用环 <code>used</code>，推进已用索引。</div></li>
+      <li><b>guest 回收</b><div>若 guest 请求完成通知，后端可以通知 guest。guest 驱动随后检查已用环，取回 <code>7</code>，释放原发送缓冲，描述符也可再次分配。</div></li>
+    </ol>
+    <figcaption>判断缓冲能否重用，看 guest 是否从 used 收到了完成项。kick 表示有工作可取，完成通知表示值得检查 used；对端应用是否读到了内容还需在对端验证。</figcaption>
+  </figure>
+  <h3>反过来，主机给 guest 发包时，kick 又表示什么？</h3>
+  <p>此时用的是另一条接收 virtqueue。guest 把可写的空缓冲投进 avail，按需 kick 的意思是“有地方可以写了”。后端收到帧后填好缓冲，把头编号和写入长度放进 used，按需通知 guest。上一节的 <code>virtnet_poll()</code> 从这里取包，再给接收队列补位。</p>
+  <h3>同一套交接规则，谁来读可用环？</h3>
+  <dl class="vq-backends">
+    <div><dt>QEMU 用户态</dt><dd>仓库的 <code>vhost=off</code> 实验由 QEMU 处理 virtqueue，再把帧写给主机 TAP，经过网桥发往主机协议栈。</dd></div>
+    <div><dt>内核 vhost_net</dt><dd><code>vhost=on</code> 时，QEMU 配置队列和 TAP，主机内核的 vhost_net 承担数据面。两个实验分别 ping 5 次都收到 5 次回复；单看成功率分不出用了哪个后端。</dd></div>
+    <div><dt>用户态 vhost-user</dt><dd>独立的用户态后端通过 UNIX socket 协商队列、共享内存及通知所需的文件描述符，然后从共享内存的描述符和缓冲取帧。仓库以两个本地 testpmd 进程分别扮演 virtio-user 前端与 vhost 后端。</dd></div>
+  </dl>
+  <details class="net-question"><summary>记录里只有 <code>socket_ready=1</code>，这一帧走到了哪一步？</summary><p>只能确认后端创建了 socket 入口。接下来查前端是否连上，再查发送端 TX 和接收端 RX 是否随测试流量增长。仓库的双进程冒烟测试允许 RX/TX 为零时记录 <code>PASS_WITH_WARN</code>。要证明指定帧已到达，还需在接收侧比对该帧的标识或内容。</p></details>
+  <p class="sources"><a href="../../track-virtual-net/lab-virtio-vhost-kick-notify/docs/04_DEEP_LEARNING.md">QEMU 与内核后端的路径</a><a href="../../track-virtual-net/lab-virtio-vhost-kick-notify/records/20260426_003100-vhost-kick-notify/SUMMARY.md">两种后端的 ping 记录</a><a href="../../track-dpdk/lab-vhost-user-basic/README.md">后端 socket 验收条件</a><a href="../../track-dpdk/lab-virtio-user-vhost/README.md">两个 testpmd 的拓扑与计数</a></p>
+  <p class="sources">深入原理 · <a href="principles/kernel.html#lifetime">看队列在停用和释放之间还要等谁结束</a></p>
+</section>
+
+<section class="chapter" id="paths" aria-labelledby="paths-title">
+  <p class="topic">内核协议栈 / AF_XDP / DPDK</p>
+  <h2 id="paths-title">同一帧 UDP 数据，换条路径由谁接手？</h2>
+  <p>设对端发来一帧以太网数据，里面是发往本机 9000 端口的 UDP 报文。把相同的输入分别送入三种配置，每次都跟到应用处理完数据、接收缓冲可以再次使用为止。</p>
+  <figure class="plate">
+    <div class="net-boundary"><b>共同起点</b><span>对端 → 本机网卡的接收队列</span></div>
+    <ol class="net-paths">
+      <li><h3>内核协议栈</h3><dl><div><dt>谁取包</dt><dd>网卡驱动在 NAPI 轮询中收包，把装有报文的 <code>skb</code> 交给内核网络栈。</dd></div><div><dt>谁处理</dt><dd>IP、UDP 逐层解析，内核按地址和端口找到 socket。应用用 <code>recvmsg()</code> 取出 UDP 载荷。</dd></div><div><dt>谁归还</dt><dd>普通读取完成后，内核释放已消费的 skb 引用。应用只管理自己接收载荷的内存。</dd></div></dl></li>
+      <li><h3>AF_XDP</h3><dl><div><dt>谁取包</dt><dd>内核在收包路径执行 XDP 程序。仓库默认用通用模式（skb）和拷贝模式，按接收队列号查 XSKMAP，将匹配的帧重定向给 AF_XDP socket。</dd></div><div><dt>谁处理</dt><dd>应用从 RX 环取出地址和长度，按地址在共享内存 UMEM 里读整帧。要识别 9000 端口，需自行解析报头。</dd></div><div><dt>谁归还</dt><dd>示例先将用完的帧地址投回 FILL 环，再释放这批 RX 环槽位。前者提供下一轮接收缓冲，后者让环上能放新的描述符。</dd></div></dl></li>
+      <li><h3>DPDK</h3><dl><div><dt>谁取包</dt><dd>用户态应用调用 <code>rte_eth_rx_burst()</code>，通过端口驱动 PMD 轮询接收队列，批量取得 mbuf。</dd></div><div><dt>谁处理</dt><dd>应用通过 mbuf 读取整帧。仓库 fastpath 在这里分类、丢弃或转发；要按 UDP 端口分流，也应在这里解析。</dd></div><div><dt>谁归还</dt><dd>本地消费的包由应用释放 mbuf。转发时，TX 接受的部分交给 PMD，余下部分仍在应用手里。</dd></div></dl></li>
+    </ol>
+    <div class="net-boundary"><b>共同终点</b><span>应用处理完输入，能指出原接收缓冲由谁释放、回填或继续转交</span></div>
+    <figcaption>普通 UDP socket 交付载荷。AF_XDP 与 DPDK 暴露整帧，应用承担更多解析和回收工作。AF_XDP 是否能零拷贝还取决于驱动和绑定方式。</figcaption>
+  </figure>
+  <h3>给 TX 队列 8 个 mbuf，只接收 5 个</h3>
+  <div class="mbufs" role="img" aria-label="1 至 5 已交给 PMD，6 至 8 仍归应用"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span class="left">6</span><span class="left">7</span><span class="left">8</span></div>
+  <p>若 <code>rte_eth_tx_burst()</code> 返回 5，数组前 5 个已交给 PMD。仓库 fastpath 把后 3 个计入 <code>tx_failed</code> 并释放。这个返回值告诉你队列接受了多少个；要证明对端收到了 5 个，还要查对端记录。</p>
+  <p class="sources"><a href="../../netdev/stage03_napi_poll/driver/netdev_stage03.c">教学驱动怎样交给协议栈</a><a href="../../track-af-xdp/lab-af-xdp-socket-rings/app/af_xdp_kern.bpf.c">XDP 选择哪个 socket</a><a href="../../track-af-xdp/lab-af-xdp-socket-rings/app/af_xdp_rings.c">RX 环和 FILL 环怎样配合</a><a href="../../track-dpdk/project-user-space-fastpath/app/main.c">DPDK 短发分支</a><a href="../../track-dpdk-advanced/README.md">延伸到多队列和 NUMA</a></p>
+  <p class="sources">深入原理 · <a href="principles/dpdk.html#mbuf">用真实样本的 data_off、data_len、pkt_len 定位包字节</a></p>
+</section>
+
+<section class="chapter" id="placement">
+  <p class="topic">DPDK / RSS 与 NUMA</p>
+  <h2>两条队列都有活，为什么有一颗核忙得多？</h2>
+  <p>设网卡收到两条 TCP 流。大流 A 到了 90 个包，小流 B 到了 10 个包。网卡对选定的报头字段做 RSS 哈希，例如源和目的 IP、源和目的端口。配置固定时，同一流的这些字段相同，通常就进同一队列。图中假设 A、B 哈希到了两个不同表项。把重定向表（RETA）看成队列号查找表。网卡用哈希结果查表，读出这个包的 RX 队列号。</p>
+  <figure class="plate">
+    <div class="rss-flows">
+      <div><b>大流 A · 90 包</b><span>哈希命中表项 A</span><strong>↓ RXQ 0</strong></div>
+      <div><b>小流 B · 10 包</b><span>哈希命中表项 B</span><strong id="rss-b-target">↓ RXQ 1</strong></div>
+    </div>
+    <div class="controls" id="rss-controls" hidden>
+      <button type="button" class="secondary" id="rss-merge" aria-pressed="false">把表项 B 也指向 RXQ 0</button>
+      <button type="button" class="secondary" id="rss-remote" aria-pressed="false">把 RXQ 1 缓冲池移到节点 0</button>
+    </div>
+    <div class="rss-queues">
+      <div>
+        <b>RXQ 0 → lcore 1</b><span>核在节点 0，池在节点 0</span>
+        <div class="rss-meter"><i id="rss-q0-bar" style="width:90%"></i></div><strong id="rss-q0-count">90 包</strong>
+      </div>
+      <div>
+        <b>RXQ 1 → lcore 2</b><span id="rss-q1-loc">核在节点 1，池在节点 1</span>
+        <div class="rss-meter"><i id="rss-q1-bar" style="width:10%"></i></div><strong id="rss-q1-count">10 包</strong>
+      </div>
+    </div>
+    <p id="rss-result" aria-live="polite">两个表项分给两条队列，各核处理 90 包和 10 包。两颗核都读取本节点的缓冲。</p>
+    <figcaption>图中每条队列由一颗固定的核轮询。每次切换都重新计算同一批 100 包的去向。条形长度表示包数。</figcaption>
+  </figure>
+  <p><strong>先猜哪项会变。</strong>把表项 B 也指向 RXQ 0，两个不同的哈希就会把包送给同一颗核。只把 RXQ 1 的 mbuf 池移到节点 0，分包数量照旧，但节点 1 的核读取这条队列的包时要访问另一节点的内存。观察每队列包数可以定位分流偏斜，判断内存放置还要核对轮询核和池各自所在的节点。</p>
+  <p><strong>对照仓库记录。</strong>这次 <code>net_pcap</code> 探测返回 <code>max_rx_queues=1</code>、<code>reta_size=0</code>、<code>rss_offloads=0x0</code>。记录里的两组 queue/lcore 是拟定的绑定关系，实测停在能力检查；另一份 NUMA/burst 环境记录只暴露节点 0。双队列分布与跨节点代价仍需在支持对应能力的环境中测量。</p>
+  <p class="sources"><a href="../../track-dpdk-advanced/lab-dpdk-rss-multiqueue/app/main.c">读取队列与 RSS 能力的代码</a><a href="../../track-dpdk-advanced/lab-dpdk-rss-multiqueue/records/20260629-211820-rss-multiqueue/SUMMARY.md">net_pcap 能力与队列映射记录</a><a href="../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/records/20260629-212218-numa-burst/ENV_CHECK.log">NUMA 环境记录</a></p>
+  <p class="sources">深入原理 · <a href="principles/dpdk.html#placement">区分网卡的硬件 RSS 与软件 ring 上的分流</a></p>
+</section>
+
+<section class="chapter" id="one-write">
+  <p class="topic">RDMA / 单笔 one-sided WRITE</p>
+  <h2>远端为什么允许我写这块内存？</h2>
+  <p>先跟一笔写入。左端有一段源数据，右端允许设备写入一块指定范围的内存。实验在同一进程中创建两套缓冲和两个队列对（QP），将它们连成一条可靠连接（RC）。它用软件实现的 RXE 完成注册、写入与目标缓冲校验。</p>
+  <figure class="plate">
+    <table class="write-swim">
+      <caption>沿时间向下读 · 请求号 <code>301</code></caption>
+      <thead><tr><th scope="col">发起端 · 左 QP</th><th scope="col">目标端 · 右 QP</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>准备源数据</b><span>注册左缓冲，获得本地密钥 <code>lkey</code>。它随源地址和长度交给本地设备。</span></td>
+          <td><b>授权目标区域</b><span>用 <code>ibv_reg_mr()</code> 把一段内存注册成允许远端写入的内存区域（MR）。左端需要目标地址和远端密钥 <code>rkey</code>。</span></td>
+        </tr>
+        <tr>
+          <td colspan="2" class="write-connect"><strong>建立 RC 连接</strong> · 两个 QP 依次进入 INIT、RTR、RTS</td>
+        </tr>
+        <tr>
+          <td><b>提交 WRITE →</b><span><code>ibv_post_send()</code> 投递请求，源缓冲继续保留。设置 <code>IBV_SEND_SIGNALED</code> 后，可以在本地等这笔请求的完成项。</span></td>
+          <td><b>设备写入目标字节</b><span>设备根据地址、密钥、权限和范围执行写入。普通 WRITE 无需右端预投接收请求。</span></td>
+        </tr>
+        <tr>
+          <td><b>轮询本地 CQ</b><span>从完成队列（CQ）读到 <code>wr_id=301</code> 的成功完成项（CQE）。这笔操作对源缓冲的使用结束。</span></td>
+          <td><b>另行核对内容</b><span>普通 WRITE 在右端不产生接收 CQE。本实验在本地 poll 成功后，由同一进程直接比较右缓冲中的字符串。</span></td>
+        </tr>
+      </tbody>
+    </table>
+    <figcaption>同进程使两端地址和 rkey 可由实验代码直接取到。Gateway 则用 TCP 在两个进程间交换建链参数，再由接收方核验内容并回复。<a href="#delivery">跟踪 Gateway 的 48 笔写入与 7 个批尾 CQE</a></figcaption>
+  </figure>
+  <p>只在右端数普通 WRITE 的接收 CQE，成功写入一次能数到几个？<strong>答案是 0。</strong>记录里同时出现左端成功的 <code>cqe_wr_id=301</code> 和 <code>remote_payload</code> 校验通过，两行各自回答一个问题。</p>
+  <p class="sources"><a href="../../track-rdma-core/lab-rdma-one-sided-read-write/src/main.c">QP 建链、post 与 poll</a><a href="../../track-rdma-core/lab-rdma-one-sided-read-write/tests/TEST_RECORD_20260701.md">单笔 WRITE 的实测记录</a><a href="../../track-rdma-core/lab-rdma-memory-region-deep-dive/README.md">MR 权限实验</a></p>
+  <p class="sources">深入原理 · <a href="principles/kernel.html#dma">区分 CPU 可用地址、设备 DMA 地址和访问权限</a></p>
+</section>
+
+<section class="chapter" id="delivery" aria-labelledby="delivery-title">
+  <p class="topic">RDMA 与远端应用</p>
+  <h2 id="delivery-title">写完以后，谁来确认内容？</h2>
+  <p>把前面的两条线接起来：DPDK 主线程从 mbuf 复制 UDP 载荷到 staging 槽，随即归还 mbuf。RDMA worker 再把报头和载荷放进注册过的发送内存，交给设备写到远端。三个位置分别有自己的归还时机。</p>
+  <p>Gateway 收到 64 帧，从中取出 48 条 UDP 载荷。把这 48 笔写入请求预先排好，每批最多发 7 笔。发送端什么时候可以回收缓冲？接收端又在什么时候确认这批数据？</p>
+  <figure class="plate">
+    <div class="wr-sheet">
+      <div class="wr-heading"><strong>本地发送队列</strong><span>48 笔 WRITE</span></div>
+      <div class="wr-legend"><i aria-hidden="true"></i>一笔写入 <i class="wr-tail" aria-hidden="true"></i>请求完成通知的批尾</div>
+      <div class="wr-batches" role="img" aria-label="同一 RC 队列上顺序提交七批。前六批各有七笔写入，末批有六笔。每批只有最后一笔要求成功完成通知">
+          <div class="wr-stack"><span class="wr-label">批 1</span><div class="wr-units"><i></i><i></i><i></i><i></i><i></i><i></i><i class="wr-tail"></i></div><span class="wr-count">7 条</span></div>
+          <div class="wr-stack"><span class="wr-label">批 2</span><div class="wr-units"><i></i><i></i><i></i><i></i><i></i><i></i><i class="wr-tail"></i></div><span class="wr-count">7 条</span></div>
+          <div class="wr-stack"><span class="wr-label">批 3</span><div class="wr-units"><i></i><i></i><i></i><i></i><i></i><i></i><i class="wr-tail"></i></div><span class="wr-count">7 条</span></div>
+          <div class="wr-stack"><span class="wr-label">批 4</span><div class="wr-units"><i></i><i></i><i></i><i></i><i></i><i></i><i class="wr-tail"></i></div><span class="wr-count">7 条</span></div>
+          <div class="wr-stack"><span class="wr-label">批 5</span><div class="wr-units"><i></i><i></i><i></i><i></i><i></i><i></i><i class="wr-tail"></i></div><span class="wr-count">7 条</span></div>
+          <div class="wr-stack"><span class="wr-label">批 6</span><div class="wr-units"><i></i><i></i><i></i><i></i><i></i><i></i><i class="wr-tail"></i></div><span class="wr-count">7 条</span></div>
+          <div class="wr-stack"><span class="wr-label">批 7</span><div class="wr-units"><i></i><i></i><i></i><i></i><i></i><i class="wr-tail"></i></div><span class="wr-count">6 条</span></div>
+      </div>
+      <div class="wr-local"><strong>7 个批尾 CQE</strong><span>worker 核对成功状态、操作类型和批尾请求号后，逐一归还该批的本地槽。</span></div>
+      <div class="wr-message"><span aria-hidden="true">↓</span> 客户端通过 TCP 告知本轮写完</div>
+      <div class="wr-heading"><strong>远端应用读取 48 个槽</strong></div>
+      <div class="wr-cases">
+        <div><strong>原始样本</strong><p>每条记录的报头和载荷都吻合。服务端回一条确认，注明已核验 48 条。</p></div>
+        <div><strong>只改第 2 条的 1 字节</strong><p>本地仍收到 7 个批尾 CQE。服务端在槽 1 查到请求 2 的载荷不符，客户端收不到成功回执。</p></div>
+      </div>
+    </div>
+    <figcaption>试着分别遮住图里的“批尾通知”和“应用回执”。哪一个消失会阻止本地槽回收，哪一个消失会让端到端验收失败？</figcaption>
+  </figure>
+  <p>这组计数来自同机 pcap + Soft-RoCE 的预填队列实验。它验证了批量完成和应用核验的含义。业务回执覆盖本轮接收内存里的内容；物理网卡吞吐、跨主机尾延迟和掉电持久性要各自取证。</p>
+  <p class="sources"><a href="../../projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c">worker 如何回收本地槽</a> · <a href="../../projects/project-dpdk-rdma-gateway/app/gateway_integrated_server.c">服务端逐条比对</a> · <a href="../../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md">48 条记录的实测结果</a></p>
+  <p class="sources">深入原理 · <a href="principles/dpdk.html#workers">从跨核发布追到旧读者离开与缓冲复用</a></p>
+</section>
+
+<section class="chapter" id="proof">
+  <p class="topic">DPDK 收发计数 / ftrace / perf / eBPF</p>
+<h2>发出 100 帧，为什么只收到 97 帧？</h2>
+  <p>把自己放在 fastpath 的入口和出口之间。三次独立的教学假设里，发包端都记录了 100 个不同序号，收包端都只见到其中 97 个。每次只看这一批帧、同一方向，等队列排空，再比较各端计数的增量。</p>
+  <figure class="plate loss-lab">
+    <div class="loss-bookends" aria-label="发包端记录 100 帧，对端记录 97 帧，中间经 DPDK 转发"><span><b>100</b> 发包端</span><i>经 DPDK 转发 →</i><span><b>97</b> 收包端</span></div>
+    <p>假如只能选三个观测点，你会选在哪里？先画出边界，再展开三处现场记录。甲、乙、丙各代表一次实验，沿同一个代号读到底。</p>
+    <details class="loss-probe"><summary>看入口队列 · 应用从 PMD 取到多少帧？</summary>
+      <p>入口端口的 <code>rx</code> 是所有 RX burst 返回数的总和。<b>甲 100　乙 100　丙 100</b>。至此只能确认三组都进入了转发程序。</p>
+    </details>
+    <details class="loss-probe"><summary>看分类分支 · 有多少帧在提交 TX 前被丢弃？</summary>
+      <p>入口端口的 <code>drop_non_udp</code> 增量为 <b>甲 3　乙 0　丙 0</b>。甲启用 UDP-only，输入中有 3 帧 IPv4/ICMP。三组的 <code>drop_short</code> 和 <code>drop_no_peer</code> 均为 0。</p>
+    </details>
+    <details class="loss-probe"><summary>看出口队列 · PMD 接收了多少，还有多少由应用释放？</summary>
+      <table class="loss-table">
+        <caption>出口端口的软件计数增量</caption>
+        <thead><tr><th scope="col">字段</th><th scope="col">甲</th><th scope="col">乙</th><th scope="col">丙</th></tr></thead>
+        <tbody><tr><th scope="row"><code>tx</code> 已接收</th><td>97</td><td>97</td><td>100</td></tr>
+        <tr><th scope="row"><code>tx_failed</code> 短发</th><td>0</td><td>3</td><td>0</td></tr></tbody>
+      </table>
+      <p>这里的 <code>tx</code> 取自 <code>rte_eth_tx_burst()</code> 的返回值。应用在出口端口统计短发，并释放剩余 mbuf。</p>
+    </details>
+    <figcaption>数字为定位练习编制。字段来自仓库的 <code>fastpath-lite</code>。既有 pcap＋null 实验以 null PMD 接收并丢弃来验证本地发送；要填写真实对端的 97，需另有接收程序和序号记录。</figcaption>
+  </figure>
+  <details class="loss-answer"><summary>核对判断 · 三组数据分别能定位到哪里？</summary>
+    <p><strong>甲 · 分类。</strong> 100 入，策略丢 3，97 交给发送队列。下一步用序号核对被过滤的恰是那 3 帧 ICMP。</p>
+    <p><strong>乙 · 提交发送。</strong> 100 入，100 待发，PMD 接收 97，应用释放另外 3 个。取返回值与待发数的差就能定位这一步；要查短发的具体原因，还需看发送队列当时的状态。</p>
+    <p><strong>丙 · 继续缩小区间。</strong> 100 已交给 PMD，对端应用记录 97。再按序号对照两侧链路观察点和对端 RX/应用计数，定位范围才可能缩到发送设备、链路或接收侧。</p>
+  </details>
+  <p class="sources"><a href="../../track-dpdk/project-user-space-fastpath/app/main.c">分类、短发与按端口计数</a><a href="../../track-dpdk/project-fastpath-traffic-test/README.md">测试拓扑及证据范围</a></p>
+  <h3>把取证方法带回其他实验</h3>
+  <p class="readback"><strong>用户真的写进驱动了吗？</strong> 从 Day01 的回调日志确认字节数；要确认状态能保留，再用 Day02 的下一次 GET 读回来。</p>
+  <p class="readback"><strong>收到了帧，怎样知道走了哪条路？</strong> 观察教学网卡自己的队列和 NAPI 计数；到了真实内核，再用 ftrace 或 eBPF 找对应事件。DPDK 应用里的短发则要看它自己的返回值和计数。</p>
+  <p class="readback"><strong>完成通知减少，程序就更快吗？</strong> 在同样输入下比较吞吐、CPU 和延迟分布。当前 Gateway 的 pcap＋RXE 记录提供软件功能证据；真实 SmartNIC/DPU 卸载还要检查硬件规则、命中计数以及相同流量下的表现。</p>
+  <p>网络数据面作品集汇集了各条收包路径的实验。想把“队列、缓冲、完成”迁移到存储，可以从块 I/O 的规划支线阅读 bio 与 blk-mq 的对应概念。</p>
+  <p class="sources"><a href="../../foundation/day21/FINAL_SUBMISSION.md">基线与回归</a><a href="../../track-ebpf-observability/README.md">eBPF 观测点</a><a href="../../project-linux-network-data-plane/README.md">网络数据面作品集</a><a href="../../projects/project-network-acceleration-portfolio/docs/06_SMARTNIC_DPU_MAP.md">实卡复验条件</a><a href="../../track-block-io/README.md">块 I/O 规划</a></p>
+  <p class="sources">深入原理 · <a href="principles/kernel.html#evidence">从 watcher 原始日志辨别零命中和缺测</a></p>
+</section>
+</article>
+</div>
+</main>
+<footer><span>driver-lab · 连续图解</span><a href="../05_START_HERE.md">Markdown 导读</a><a href="#top">回到学习路线 ↑</a></footer>
+</div>
+<script>
+(() => {
+  const pending = document.getElementById("pending");
+  const handled = document.getElementById("handled");
+  const result = document.getElementById("queue-result");
+  const poll = document.getElementById("poll");
+  const reset = document.getElementById("reset");
+  const packets = [1, 2, 3, 4, 5];
+  let sent = 0;
+  let rounds = 0;
+
+  function drawPackets(row, ids) {
+    const cells = ids.map(id => {
+      const cell = document.createElement("span");
+      cell.className = "skb";
+      cell.textContent = String(id);
+      return cell;
+    });
+    if (!cells.length) {
+      const empty = document.createElement("span");
+      empty.className = "empty";
+      empty.textContent = "空";
+      cells.push(empty);
+    }
+    row.replaceChildren(...cells);
+  }
+
+  function render(message) {
+    drawPackets(pending, packets.slice(sent));
+    drawPackets(handled, packets.slice(0, sent));
+    result.textContent = message;
+    poll.disabled = sent === packets.length;
+    reset.disabled = sent === 0;
+  }
+
+  poll.addEventListener("click", () => {
+    const count = Math.min(2, packets.length - sent);
+    sent += count;
+    rounds++;
+    render("第 " + rounds + " 轮取出 " + count + " 个，队列剩 " + (packets.length - sent) + " 个。");
+  });
+  reset.addEventListener("click", () => {
+    rounds = 0;
+    sent = 0;
+    render("还未轮询，5 个包等待处理。");
+  });
+  document.getElementById("queue-controls").hidden = false;
+
+  const links = [...document.querySelectorAll(".toc a")];
+  const chapters = links.map(link => document.querySelector(link.hash));
+  let scheduled = false;
+  function updateChapter() {
+    let active = 0;
+    const mark = window.innerHeight * 0.30;
+    chapters.forEach((chapter, index) => {
+      if (chapter.getBoundingClientRect().top <= mark) active = index;
+    });
+    if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) active = chapters.length - 1;
+    links.forEach((link, index) => {
+      if (index === active) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    });
+    scheduled = false;
+  }
+  function queueUpdate() {
+    if (!scheduled) {
+      scheduled = true;
+      window.requestAnimationFrame(updateChapter);
+    }
+  }
+  window.addEventListener("scroll", queueUpdate, {passive: true});
+  window.addEventListener("resize", queueUpdate);
+  updateChapter();
+})();
+</script>
+<script>
+(() => {
+  const board = document.getElementById('refill');
+  if (!board) return;
+
+  const tiles = Array.from(board.querySelectorAll('#refill-slots li'));
+  const receive = board.querySelector('#refill-rx');
+  const poll = board.querySelector('#refill-poll');
+  const refill = board.querySelector('#refill-put');
+  const labels = {
+    posted: ['POSTED', '设备可写'],
+    done: ['DONE', 'CPU 待取'],
+    empty: ['EMPTY', 'CPU 待补']
+  };
+  let slots, nextWrite, nextPoll, nextBuffer, pendingRefill, drops;
+
+  function render(message) {
+    let postedCount = 0;
+    let doneCount = 0;
+    slots.forEach((slot, index) => {
+      const tile = tiles[index];
+      const [state, owner] = labels[slot.mode];
+      tile.dataset.mode = slot.mode;
+      tile.querySelector('.rx-mode').textContent = state;
+      tile.querySelector('.rx-owner').textContent = owner;
+      tile.querySelector('.rx-buffer').textContent = slot.buffer === null ? '没有挂缓冲' : '指向缓冲 B' + slot.buffer;
+      if (slot.mode === 'posted') postedCount++;
+      if (slot.mode === 'done') doneCount++;
+    });
+    poll.disabled = pendingRefill !== null || slots[nextPoll].mode !== 'done';
+    refill.disabled = pendingRefill === null;
+    board.querySelector('#refill-status').textContent = message;
+    board.querySelector('#refill-meters').textContent =
+      '可写 ' + postedCount + ' · 待 poll ' + doneCount + ' · 空槽 ' + (slots.length - postedCount - doneCount) + ' · 无槽丢帧 ' + drops;
+  }
+
+  function reset() {
+    slots = tiles.map((_, index) => ({ mode: 'posted', buffer: index }));
+    nextWrite = 0;
+    nextPoll = 0;
+    nextBuffer = slots.length;
+    pendingRefill = null;
+    drops = 0;
+    render('四个槽已各自挂好一个空缓冲，可以收帧。');
+  }
+
+  receive.addEventListener('click', () => {
+    /* 模拟设备从上次写入处继续向前找，走满一圈就停止 */
+    for (let offset = 0; offset < slots.length; offset++) {
+      const index = (nextWrite + offset) % slots.length;
+      const slot = slots[index];
+      if (slot.mode !== 'posted') continue;
+      slot.mode = 'done';
+      nextWrite = (index + 1) % slots.length;
+      render('帧已写入槽 ' + index + ' 的缓冲 B' + slot.buffer + '，现在等待 CPU 取走。');
+      return;
+    }
+    drops++;
+    render('环上找不到带可写缓冲的槽，本帧丢弃，rx_no_desc_drop 加一。');
+  });
+
+  poll.addEventListener('click', () => {
+    /* 留下这个空槽，让读者看清 skb 交给协议栈之后谁来补位 */
+    const slot = slots[nextPoll];
+    const oldBuffer = slot.buffer;
+    pendingRefill = nextPoll;
+    nextPoll = (nextPoll + 1) % slots.length;
+    slot.mode = 'empty';
+    slot.buffer = null;
+    render('槽 ' + pendingRefill + ' 已摘下缓冲 B' + oldBuffer + '，解除映射并把 skb 交给协议栈，留下的空槽还不能收帧。');
+  });
+
+  refill.addEventListener('click', () => {
+    const index = pendingRefill;
+    slots[index] = { mode: 'posted', buffer: nextBuffer++ };
+    pendingRefill = null;
+    render('槽 ' + index + ' 已挂上新缓冲 B' + slots[index].buffer + ' 并建立 DMA 映射，设备可以再次写入。');
+  });
+
+  board.querySelector('#refill-reset').addEventListener('click', reset);
+  reset();
+  board.querySelector('#refill-controls').hidden = false;
+})();
+</script>
+<script>
+(() => {
+  const section = document.getElementById("placement");
+  const merge = section.querySelector("#rss-merge");
+  const remote = section.querySelector("#rss-remote");
+  const controls = section.querySelector("#rss-controls");
+
+  /* 切换一个条件后，用同一批包重新计算队列负载和内存位置 */
+  function toggle(button) {
+    button.setAttribute("aria-pressed", button.getAttribute("aria-pressed") === "false" ? "true" : "false");
+    const merged = merge.getAttribute("aria-pressed") === "true";
+    const remotePool = remote.getAttribute("aria-pressed") === "true";
+    const queue0 = merged ? 100 : 90;
+    const queue1 = 100 - queue0;
+    section.querySelector("#rss-b-target").textContent = merged ? "↓ RXQ 0" : "↓ RXQ 1";
+    section.querySelector("#rss-q0-count").textContent = queue0 + " 包";
+    section.querySelector("#rss-q1-count").textContent = queue1 + " 包";
+    section.querySelector("#rss-q0-bar").style.width = queue0 + "%";
+    section.querySelector("#rss-q1-bar").style.width = queue1 + "%";
+    section.querySelector("#rss-q1-loc").textContent = "核在节点 1，池在节点 " + (remotePool ? "0" : "1");
+    const distribution = merged ? "两个表项指向同一条队列，全部 100 包交给 lcore 1。" : "两个表项分给两条队列，各核处理 90 包和 10 包。";
+    let memory = "两颗核都读取本节点的缓冲。";
+    if (merged) memory = "RXQ 1 没有收到包，本批次没有核从它的池中读取包。";
+    else if (remotePool) memory = "lcore 2 处理 10 包时要读取节点 0 的缓冲。";
+    section.querySelector("#rss-result").textContent = distribution + memory;
+  }
+
+  merge.addEventListener("click", () => toggle(merge));
+  remote.addEventListener("click", () => toggle(remote));
+  controls.hidden = false;
+})();
+</script>
+</body>
+</html>

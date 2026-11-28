@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>在启动之前识别一轮无效回归 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day20</p><h1>在启动之前识别一轮无效回归</h1><p class="dek">一份回归报告生成了，怎样判断 QEMU 实际启动过？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">镜像、rootfs、DTB</b>
+<span class="map-verb">检查可用性</span>
+<b class="map-node">缺失运行件清单</b>
+<span class="map-verb">写入摘要</span>
+<b class="map-node">dry-run 结果</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>为什么回归程序可以正常结束，却仍没有运行通过的内核证据？</h2>
+<p>回归有连续的状态门槛。宿主先定位 Image、rootfs、dtb 和模块，再启动 QEMU，等串口出现约定提示，最后将 guest 测试结果按必需字段汇总。dry-run 可以验证输入发现和运行计划，但不产生 guest 中的模块、跟踪或性能数据。</p><p>本仓保存的 20260315 样本找到了模块，却缺其余三个启动输入。脚本有单独的串口等待超时处理，最终判定还检查失败键及缺失键。这种区分很重要：没有观察到成功字段，既可能是测试实际失败，也可能是窗口里从未开始执行测试。</p>
+<figure class="depth-figure"><figcaption>一次套件运行的证据门槛</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">一次套件运行的证据门槛</title><desc id="plate-desc">输入预检，宿主 runner：找到模块，缺三个产物，guest 状态：尚未引导，能填写的结论：可判断输入不齐。启动与握手，宿主 runner：准备 QEMU 参数并等待串口，guest 状态：达到提示才有命令入口，能填写的结论：可确认 guest 可响应。执行与汇总，宿主 runner：收集状态并查缺失键，guest 状态：运行 smoke、trace 等，能填写的结论：实际状态齐备后才可判回归</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">宿主 runner</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">guest 状态</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">能填写的结论</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">输入预检</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">找到模块，缺三个产物</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">尚未引导</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">可判断输入不齐</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">启动与握手</tspan></text><rect x="164" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">准备 QEMU 参数并等待串口</tspan></text><rect x="427" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">达到提示才有命令入口</tspan></text><rect x="690" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v43" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">可确认 guest 可响应</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">执行与汇总</tspan></text><rect x="164" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">收集状态并查缺失键</tspan></text><rect x="427" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 197 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">运行 smoke、trace 等</tspan></text><rect x="690" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 197 v43" stroke="#825028" stroke-width="3"/><text x="705" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">实际状态齐备后才可判回归</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>输入预检</h4><dl><dt>宿主 runner</dt><dd>找到模块，缺三个产物</dd><dt>guest 状态</dt><dd>尚未引导</dd><dt>能填写的结论</dt><dd>可判断输入不齐</dd></dl></div><div class="lane-step"><h4>启动与握手</h4><dl><dt>宿主 runner</dt><dd>准备 QEMU 参数并等待串口</dd><dt>guest 状态</dt><dd>达到提示才有命令入口</dd><dt>能填写的结论</dt><dd>可确认 guest 可响应</dd></dl></div><div class="lane-step"><h4>执行与汇总</h4><dl><dt>宿主 runner</dt><dd>收集状态并查缺失键</dd><dt>guest 状态</dt><dd>运行 smoke、trace 等</dd><dt>能填写的结论</dt><dd>实际状态齐备后才可判回归</dd></dl></div></div><p class="figure-note">从第一行跳到第三行，会把“准备运行”误写成“功能通过”。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>分别推演只有 module 的现存记录，以及四份产物均齐但串口一直无提示的假设运行。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　第一种停在预检，第二种进入引导等待但无法执行后续命令；两者都没有完整 guest 验收。</p><p><strong>核对</strong>　将 artifact 清单、host_runner 输出、serial.log 和 summary 的缺失键按阶段排列。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day20/run_day20_regression.py">运行条件与模式</a> · <a href="../../../../foundation/day20/records/20260315-121428-day20-all-arm64-virt/summary.txt">归档的 dry-run 结果</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>自动化应区分运行件预检、guest 测试与最终汇总。即使缺镜像，脚本也能生成一份有解释力的报告，避免把未执行测试误读为通过。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>在 run_day20_regression.py 中跟踪 Image、rootfs、dtb 和模块的查找路径。</li>
+<li>检查所选模式与预检结果，再查看 guest 侧原应运行的模块和观测测试。</li>
+<li>对照记录中的缺失文件和运行模式，确认该结论涵盖了哪一步。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>DRY_RUN_READY=0
+MISSING_ARTIFACTS=image,rootfs,dtb</code></pre><figcaption>预检明确列出三项缺失输入，这两行即可把本轮结论限定为 dry-run。</figcaption></figure><p class="cite"><a href="../../../../foundation/day20/records/20260315-121428-day20-all-arm64-virt/summary.txt">summary.txt</a> · 第 8–9 行</p></section>
+<section><h2>怎么验证</h2><p>现存 20260315 记录注明 dry-run only、DRY_RUN_READY=0，缺 Image、rootfs 和 dtb。</p>
+<p class="boundary"><strong>证据范围</strong>　该轮能支持对套件预检和报告流程的判断；要验证真实回归还需齐备运行件后执行 guest 测试。</p><div class="evidence"><h3>先预测，再核对</h3><p>已有 demo_regmap.ko，回归也生成了 summary.txt。同事把这轮写作“ARM64 guest 启动并完成回归”。你会在记录里圈出哪两处，请他怎样修正？</p><details><summary>展开推演</summary><p>圈出 dry-run only 和 MISSING_ARTIFACTS=image,rootfs,dtb。它们解释了 DRY_RUN_READY=0。此次可以记录为“预检识别出三项缺失”；模块存在只覆盖一个输入。要给出启动结论，还需要齐备运行件以及实际执行时的 guest 输出。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day20/run_day20_regression.py">运行条件与模式</a><small>run_day20_regression.py</small></li>
+<li><a href="../../../../foundation/day20/records/20260315-121428-day20-all-arm64-virt/summary.txt">归档的 dry-run 结果</a><small>summary.txt</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day19.html">上一课 · 让跨日性能对比有可说明的口径</a></li><li><a href="day21.html">下一课 · 把实验链压缩成可以复核的提交</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

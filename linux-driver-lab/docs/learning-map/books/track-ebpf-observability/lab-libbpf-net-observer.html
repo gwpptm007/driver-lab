@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把内核事件送给一个常驻 C 程序 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">eBPF · 在正确的地方计数</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-ebpf-observability/lab-libbpf-net-observer</p><h1>把内核事件送给一个常驻 C 程序</h1><p class="dek">为什么观测器需要内核端、共享事件结构和用户态读取循环三部分？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">内核 tracepoint</b>
+<span class="map-verb">提取字段</span>
+<b class="map-node">共享事件结构</b>
+<span class="map-verb">提交 ringbuf</span>
+<b class="map-node">用户态回调</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>用户态读取慢时，探针的计数也会漏吗？</h2>
+<p>沿 submit_event 看顺序。程序先向 BPF ring buffer 预留事件空间，失败就立即返回；预留成功才填类型、CPU、长度、时间戳，随后提交给用户进程。紧跟在提交之后的代码才查 event_counts 并加一。因此这张每 CPU 的 map 统计的是成功走过提交分支的事件。</p><p>环的空间有上限。若用户态读取赶不上，可能出现源 hook 触发但 reserve 失败的情况。此时仅拿用户输出与 event_counts 两个数互比，会遗漏同一处提前返回。观测器自身也有数据路径，验证它要有一个放在 reserve 之前、口径清楚的参照。</p>
+<figure class="depth-figure"><figcaption>一条事件的两个分支</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">一条事件的两个分支</title><desc id="plate-desc">探针入口，ring buffer 预留成功：hook 已触发，ring buffer 预留失败：hook 也已触发。提交尝试，ring buffer 预留成功：填结构并 submit，ring buffer 预留失败：reserve 返回空，直接结束。统计与消费，ring buffer 预留成功：随后增加 event_counts，可被用户读取，ring buffer 预留失败：这张 map 和用户输出都没有这一条</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">ring buffer 预留成功</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">ring buffer 预留失败</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">探针入口</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">hook 已触发</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">hook 也已触发</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">提交尝试</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">填结构并 submit</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">reserve 返回空，直接结束</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">统计与消费</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">随后增加 event_counts，可被用户读取</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">这张 map 和用户输出都没有这一条</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>探针入口</h4><dl><dt>ring buffer 预留成功</dt><dd>hook 已触发</dd><dt>ring buffer 预留失败</dt><dd>hook 也已触发</dd></dl></div><div class="lane-step"><h4>提交尝试</h4><dl><dt>ring buffer 预留成功</dt><dd>填结构并 submit</dd><dt>ring buffer 预留失败</dt><dd>reserve 返回空，直接结束</dd></dl></div><div class="lane-step"><h4>统计与消费</h4><dl><dt>ring buffer 预留成功</dt><dd>随后增加 event_counts，可被用户读取</dd><dt>ring buffer 预留失败</dt><dd>这张 map 和用户输出都没有这一条</dd></dl></div></div><p class="figure-note">右列揭示了“两个观测都一致”仍可能少算的原因。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设源 hook 命中 100 次，其中 7 次 reserve 失败，其他条件均正常且用户最终排空 ring。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　该示例的 event_counts 增量和用户事件数都可以是 93；两者相等也不能推出源 hook 只触发了 93 次。</p><p><strong>核对</strong>　在源码定位早退点与 map 更新点，用这个先后关系推演，再决定是否需要一个独立的预留失败计数。</p></details></div>
+<p class="sources"><a href="../../../../track-ebpf-observability/lab-libbpf-net-observer/src/skb_observer.h">两端共享事件定义</a> · <a href="../../../../track-ebpf-observability/lab-libbpf-net-observer/src/skb_observer.bpf.c">采样与 ring buffer 提交</a> · <a href="../../../../track-ebpf-observability/lab-libbpf-net-observer/src/skb_observer.c">用户态加载与消费</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>内核端在事件发生的上下文中提取少量字段；用户进程负责输出和长时间处理。两端必须约定每条事件的布局，并通过 ring buffer 传输，否则用户端拿到的字节没有可解释的含义。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从 skb_observer.h 读事件类型和布局。再在 BPF 源码找同一事件如何写入类型、CPU、长度和接口名。</li>
+<li>跟到 bpf_ringbuf_reserve 与 bpf_ringbuf_submit，确认预留失败时的分支；一条事件从这时起才能被用户端读到。</li>
+<li>在 skb_observer.c 找加载、挂载和轮询的次序，跟一次回调到输出，然后顺着退出路径看对象释放。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>ev = bpf_ringbuf_reserve(&amp;events, sizeof(*ev), 0);
+if (!ev)
+    return 0;
+</code></pre><figcaption>先预留事件槽，取不到时无法提交这一条用户态事件。</figcaption></figure><p class="cite"><a href="../../../../track-ebpf-observability/lab-libbpf-net-observer/src/skb_observer.bpf.c">skb_observer.bpf.c</a> · 第 149–152 行</p></section>
+<section><h2>怎么验证</h2><p>选一个 RX 事件，逐项对照结构体、内核赋值和用户输出。再问释放事件没有接口名时程序如何表示；这个对照比只看“程序已启动”更能检验字段语义。</p>
+<p class="boundary"><strong>证据范围</strong>　探针命中和用户态成功消费有不同的条件；缓冲耗尽、字段缺失或内核版本变化都会影响记录。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-ebpf-observability/lab-libbpf-net-observer/src/skb_observer.h">两端共享事件定义</a><small>skb_observer.h</small></li>
+<li><a href="../../../../track-ebpf-observability/lab-libbpf-net-observer/src/skb_observer.bpf.c">采样与 ring buffer 提交</a><small>skb_observer.bpf.c</small></li>
+<li><a href="../../../../track-ebpf-observability/lab-libbpf-net-observer/src/skb_observer.c">用户态加载与消费</a><small>skb_observer.c</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-tracepoint-skb-path.html">上一课 · 沿协议栈追踪 skb 的几个路口</a></li><li><a href="project-linux-network-observability.html">下一课 · 从一份 15 秒报告定位下一处观察点</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">eBPF · 在正确的地方计数</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

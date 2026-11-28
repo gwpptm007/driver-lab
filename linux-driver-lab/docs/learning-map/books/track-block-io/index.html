@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>块 I/O · 从网络队列迁移到存储 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">linux-driver-lab / track-block-io</p><h1>块 I/O · 从网络队列迁移到存储</h1><p class="dek">一次按扇区提交的写请求，何时算完成，又怎样证明数据仍在？</p></div><section><h2>这一册怎样读</h2><p>这条线有知识底座和两处已落盘的项目目录。先尝试把网络中的缓冲、排队和完成映射到 bio、request 和块设备，再看 ramdisk 设计需要哪些读回、文件系统与清理证据。</p><ol class="road" aria-label="本册学习路线"><li><a href="lab-simple-ramdisk.html">设计最小块设备</a></li><li><a href="project-block-io-track-summary.html">规划证据与复盘</a></li></ol><p class="prose">把数据写进内存盘后立刻读回，与设备掉电后再次读取，是两次不同的实验。前者可检验地址换算，后者涉及介质和刷写语义。当前材料仍处于设计阶段。</p></section>
+<section id="volume-principle"><h2>怎样把“缓冲可回收”迁移到存储，又不误当成“数据可持久保存”？</h2><p>从网络队列借来的思路是为每笔请求跟踪所有权：提交时由谁接管，完成时谁能复用请求或缓冲。块驱动还要翻译扇区和数据段，并明确读写完成对上层意味着什么。RAM 后备的设备即使能读回相同内容，也只能说明这次读写与寻址成立，重启后的持久性需要不同介质和实验。</p><ol class="road"><li><a href="../netdev/stage07_real_queue_model.html">先借用提交与完成的责任图</a></li><li><a href="lab-simple-ramdisk.html">将扇区映射到后备内存</a></li><li><a href="project-block-io-track-summary.html">区分验收条件和已有记录</a></li></ol><p class="read-across">当前已有 ramdisk 与阶段汇总两个目录，前者只有方案，后者标为 PLANNED。这里可以验算跨扇区与越界用例，尚无块设备模块的运行结果可对账。</p></section><section><h2>子项目阅读顺序</h2><ul class="group-list">
+<li><div><a href="lab-simple-ramdisk.html">在内存里模拟一个按扇区寻址的磁盘</a><span class="unit-name">lab-simple-ramdisk</span></div><span class="sub">同样是读写内存，为何还要实现一个块设备？</span></li>
+<li><div><a href="project-block-io-track-summary.html">怎样为一次块 I/O 完成建立证据</a><span class="unit-name">project-block-io-track-summary</span></div><span class="sub">哪些结果可以证明块设备能读写，哪些能说明延迟与持久性？</span></li></ul></section><section><h2>本目录的配套材料</h2><ul class="support"><li><a href="../../../../track-block-io/README.md">本目录原始导读</a></li><li><a href="../../../../track-block-io/docs/fundamentals/README.md">专题知识底座与原理图</a></li><li><a href="../../../../track-block-io/docs/02_IMPLEMENTATION_PLAN.md">后续规划的阶段与范围</a></li></ul></section><section><h2>接着可以读</h2><ul class="related"><li><a href="../foundation/index.html">驱动基础 · 五周实验</a></li><li><a href="../netdev/index.html">网络驱动 · 从 skb 到 XDP</a></li><li><a href="../../index.html#memory">回到连续图解</a></li></ul></section>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

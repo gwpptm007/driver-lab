@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从 post 到 CQE，究竟在测哪段时间 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-rdma-core/project-rdma-performance-tuning</p><h1>从 post 到 CQE，究竟在测哪段时间</h1><p class="dek">SEND 的本地完成时间和一个请求加回复的 RTT 可以直接放在同一列吗？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">client 的起始时间</b>
+<span class="map-verb">投递 SEND WR</span>
+<b class="map-node">本地 SEND CQE</b>
+<span class="map-verb">计算每次间隔</span>
+<b class="map-node">p50／p99 完成时延</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>每条消息的平均摊销时间，为什么不能当作请求的往返延迟？</h2>
+<p>单条 SEND 的本地完成、链式提交一批 WR 的本地完成、收到对端响应，终点分别不同。本例把一批从提交到所需本地 CQE 收齐的总时间除以消息数，得到 avg_msg_ns。这是批量摊销指标，同一批里的首项和尾项并没有各自按这个数字完成一趟往返。</p><p>选择性通知让同一发送队列中只有指定间隔和批尾请求成功 CQE，减少 CQ 处理量；inline 改变短载荷提交方式，poll_budget 则改变每次取完成项的上限。比较它们需固定负载、批大小和核位置。RTT 测试还需要预投接收、对端返回和内容校验，包含了单向发送计时未覆盖的工作。</p>
+<figure class="depth-figure"><figcaption>三个时钟窗口从哪里开始、到哪里停止</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">三个时钟窗口从哪里开始、到哪里停止</title><desc id="plate-desc">单条 SEND，起点：提交单笔发送，终点与统计单位：本地 SEND CQE，一条样本。批量 SEND，起点：提交一批 WR，终点与统计单位：收齐本批所需 CQE，一批样本。每消息摊销，起点：汇总批阶段总耗时，终点与统计单位：总时长 ÷ 总消息数。消息 RTT，起点：发送请求并准备接收，终点与统计单位：收到应答和对应完成，一次往返样本</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">起点</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">终点与统计单位</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">单条 SEND</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">提交单笔发送</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">本地 SEND CQE，一条样本</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">批量 SEND</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">提交一批 WR</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">收齐本批所需 CQE，一批样本</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">每消息摊销</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">汇总批阶段总耗时</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">总时长 ÷ 总消息数</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">消息 RTT</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">发送请求并准备接收</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">收到应答和对应完成，一次往返样本</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>单条 SEND</h4><dl><dt>起点</dt><dd>提交单笔发送</dd><dt>终点与统计单位</dt><dd>本地 SEND CQE，一条样本</dd></dl></div><div class="lane-step"><h4>批量 SEND</h4><dl><dt>起点</dt><dd>提交一批 WR</dd><dt>终点与统计单位</dt><dd>收齐本批所需 CQE，一批样本</dd></dl></div><div class="lane-step"><h4>每消息摊销</h4><dl><dt>起点</dt><dd>汇总批阶段总耗时</dd><dt>终点与统计单位</dt><dd>总时长 ÷ 总消息数</dd></dl></div><div class="lane-step"><h4>消息 RTT</h4><dl><dt>起点</dt><dd>发送请求并准备接收</dd><dt>终点与统计单位</dt><dd>收到应答和对应完成，一次往返样本</dd></dl></div></div><p class="figure-note">同样以 ns 表示也不能混用分母；需要报告样本是消息、批，还是一次往返。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设两轮都提交 64 个相同长度的请求，只改变每条成功均通知与按间隔/尾项通知。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　两轮消息数相同，本地成功 CQE 数可以减少。只有比较实测时间、CPU 与尾延迟后，才能判断改动是否适合目标负载。</p><p><strong>核对</strong>　在 perf_client.c 对照 signaled_cqes、batch_total_ns、batch_messages 和 RTT 数据读取；再读 NUMA 记录确认它只验证 node0 绑定。</p></details></div>
+<p class="sources"><a href="../../../../track-rdma-core/project-rdma-performance-tuning/src/perf_client.c">统计分母与三类计时窗口</a> · <a href="../../../../track-rdma-core/project-rdma-performance-tuning/tests/TEST_RECORD_20260712.md">调参实测口径</a> · <a href="../../../../track-rdma-core/project-rdma-performance-tuning/tests/TEST_RECORD_20260713_NUMACTL_NODE0.md">同节点放置条件</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#measurement">计数、耗时与远端完成</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>计时起止点决定数据含义。单次 SEND、批量 WR 和往返请求覆盖不同路径。批尾通知、inline、轮询预算和 CPU 绑定都会改变被测程序，需要在其他条件相同时比较。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>server 预投 RECV，client 在 rdma_cs_post_send_flags 调用前取 start，轮询到本地成功 CQE 后取 end。</li>
+<li>切到批量模式，改变 signal_interval 或 inline，核对每条请求是否都产生 CQE、批次如何结束。</li>
+<li>单列 RTT 模式，比较同类样本的 p50、p99 及尾部；附上两端 CPU 亲和性、NUMA 节点和轮询参数。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>perf_result test=send_latency iterations=16 ... avg_ns=9595
+perf_result test=batch_send batches=4 ... avg_msg_ns=9589
+perf_result test=rtt_latency iterations=16 ... avg_ns=21228</code></pre><figcaption>三行把 SEND 完成、批内单消息平均耗时和往返分开，读数前应先确认各自的计时区间。</figcaption></figure><p class="cite"><a href="../../../../track-rdma-core/project-rdma-performance-tuning/tests/TEST_RECORD_20260712.md">TEST_RECORD_20260712.md</a> · 第 69–71 行</p></section>
+<section><h2>怎么验证</h2><p>7 月记录分别输出 send_latency、batch_send 和 rtt_latency 的结果。节点绑定实验能核对 server 在 CPU 0、client 在 CPU 1，两者使用 node0。</p>
+<p class="boundary"><strong>证据范围</strong>　RXE 的时间包含软件协议处理和调度。当前拓扑仅有一个 NUMA 节点，不能从 node0 的成功绑定求出跨节点代价。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-rdma-core/project-rdma-performance-tuning/src/perf_client.c">计时边界、批次和统计</a><small>perf_client.c</small></li>
+<li><a href="../../../../track-rdma-core/project-rdma-performance-tuning/tests/TEST_RECORD_20260712.md">不同模式的实际结果</a><small>TEST_RECORD_20260712.md</small></li>
+<li><a href="../../../../track-rdma-core/project-rdma-performance-tuning/tests/TEST_RECORD_20260713_NUMACTL_NODE0.md">CPU 与 NUMA 绑定证据</a><small>TEST_RECORD_20260713_NUMACTL_NODE0.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="project-rdma-rc-client-server.html">上一课 · 把同进程的 RDMA 实验拆成两端服务</a></li><li><a href="project-rdma-one-sided-kv.html">下一课 · 让一次 PUT 安全地找到远端槽位</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

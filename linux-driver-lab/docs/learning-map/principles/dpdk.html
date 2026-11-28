@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DPDK 的内存、队列与并发 · driver-lab</title>
+<link rel="stylesheet" href="../books/reader.css"><link rel="stylesheet" href="../books/depth.css"><script src="principles.js" defer></script></head>
+<body><header><nav aria-label="阅读导航"><a href="../atlas.html">driver-lab / 全仓书架</a><a href="kernel.html">内核原理</a><a href="dpdk.html">DPDK 原理</a><a href="../index.html">连续图解</a></nav></header>
+<main id="top" class="principles"><div class="hero"><p class="path">DPDK 原理 / EAL、PMD、mbuf 与多核队列</p><h1>跟着一批 mbuf，从端口启动走到最后一次回收</h1><p class="dek">拿仓库 fastpath 的 main 当入口。先把设备、队列和内存配好，再追一批包的实际所有者；最后用真实记录检验“多核”“零拷贝”“更快”各需要什么证据。</p></div>
+<nav class="guide-nav" aria-label="本篇目录"><a href="#setup">环境和端口</a><a href="#descriptors">描述符交接</a><a href="#mbuf">内存布局</a><a href="#burst">所有权实验台</a><a href="#workers">并行和规则</a><a href="#placement">硬件放置</a><a href="#cache">缓存与批处理</a><a href="#measurement">性能与完成</a></nav>
+<section id="setup"><h2>第一包之前，哪几件事必须先成立？</h2>
+<p>从 <code>rte_eal_init()</code> 开始。EAL 解析运行环境参数，建立进程使用的 lcore、内存和设备资源。ethdev 提供统一的端口与队列接口，具体收发操作由对应 PMD 实现。应用看到的 port ID 属于 DPDK；Linux 网卡名、PCI 地址、DPDK port ID 各有自己的作用域。先确认谁绑定了设备，再对照同一个端口的能力，否则一次成功的 EAL 初始化完全可能还没有任何可工作的收发队列。</p>
+<figure class="k-diagram"><div class="case-grid"><div><strong>硬件端口</strong><p>设备与驱动绑定 → 建立可供 PMD 使用的寄存器和 DMA 访问条件 → 设置硬件队列</p></div><div><strong>pcap 软件端口</strong><p>虚拟设备参数 → PMD 打开输入文件 → 从文件取包，向 ethdev 提供相同形式的 burst 接口</p></div></div><figcaption>上层调用形状相同，下层取数方式不同。Gateway 的软件验收可用 no-pci、no-huge；该拓扑没有访问真实 RX 描述符的环节。</figcaption></figure>
+<p>在 <code>init_port()</code> 依次找出能力查询、配置一对 RX/TX 队列、调整描述符数、建队列、启动端口。RX 建队列时传入 mbuf 池，应用还会根据端口的 socket ID 选择设置位置。快速释放等 offload 的开关先与设备能力求交。把这些步骤与内核驱动的 probe、队列初始化和 open 对照，能看出相似之处，也能找到真正负责校验和清理的那层。</p>
+<p>hugepage 把更大范围的地址放在一个页映射里，在相同工作集下有机会减少地址翻译开销。页大小、内存所在 NUMA 节点、设备能使用的 IOVA、设备访问权限是不同问题。内核负责的内存和设备隔离工作仍然存在；VFIO/IOMMU 的组与 DMA 映射要符合实际拓扑。pcap 样本能成功运行，并不能代替实设备上这些条件的验证。</p>
+<p class="sources"><a href="../../../track-dpdk/project-user-space-fastpath/app/main.c">EAL、建池、init_port 与主循环</a> · <a href="../../../track-dpdk-advanced/lab-dpdk-vfio-iommu-boundary/records/20260629-212638-vfio-iommu/SUMMARY.md">本机 VFIO/IOMMU 边界</a> · <a href="kernel.html#dma">CPU 与设备地址的关系</a></p></section>
+<section id="descriptors"><h2>跟着 RX 槽 i，看帧字节和 mbuf 指针如何相遇</h2>
+<p>以常见的直接缓冲、单段收包硬件队列为例。PMD 从 mempool 取得一个 mbuf M，将其数据区的设备可写地址投递给 RX 描述符槽 i，同时在软件侧保留“这个槽对应 M”的关系。设备看到的是地址、长度与控制信息；帧的以太网头和载荷写进数据区。应用最后拿到的 M 是 CPU 可读的描述对象，通常不需要设备认识 <code>struct rte_mbuf</code> 的 C 语言布局。</p>
+<figure class="k-diagram"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 252" role="img" aria-labelledby="desc-path-title desc-path-info" style="display:block;width:100%;max-width:34rem;height:auto;margin:0 auto">
+<title id="desc-path-title">硬件描述符、PMD 软件记账与接收缓冲的三角关系</title>
+<desc id="desc-path-info">硬件 RX 槽 i 通过 IOVA 指向可写包缓冲。PMD 在软件中保存槽 i 对应的 mbuf M；CPU 经 M 的数据地址与偏移读取同一包缓冲。帧字节不存放在描述符数组内。</desc>
+<defs><marker id="desc-path-tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#236a52"/></marker></defs>
+<g font-family="Microsoft YaHei,sans-serif" fill="#183831">
+<text x="16" y="19" font-size="14" font-weight="700">设备读取的字段</text>
+<rect x="14" y="31" width="115" height="64" rx="4" fill="#fbfaf4" stroke="#487665"/><text x="71" y="57" text-anchor="middle" font-size="16" font-weight="700">RX 槽 i</text><text x="71" y="81" text-anchor="middle" font-size="13">地址 · 状态</text>
+<rect x="223" y="31" width="113" height="64" rx="4" fill="#dcebe0" stroke="#487665"/><text x="280" y="57" text-anchor="middle" font-size="16" font-weight="700">包缓冲 B</text><text x="280" y="81" text-anchor="middle" font-size="13">帧的实际字节</text>
+<path d="M132 65 H219" fill="none" stroke="#236a52" stroke-width="2" marker-end="url(#desc-path-tip)"/><text x="175" y="53" text-anchor="middle" font-size="13">设备地址</text>
+<rect x="14" y="149" width="115" height="63" rx="4" fill="#fbfaf4" stroke="#9a6039"/><text x="71" y="174" text-anchor="middle" font-size="15" font-weight="700">PMD 的槽表</text><text x="71" y="198" text-anchor="middle" font-size="13">i 对应 M</text>
+<rect x="223" y="149" width="113" height="63" rx="4" fill="#fbfaf4" stroke="#9a6039"/><text x="280" y="174" text-anchor="middle" font-size="15" font-weight="700">mbuf M</text><text x="280" y="198" text-anchor="middle" font-size="13">地址 · 偏移 · 长度</text>
+<path d="M70 146 V101" fill="none" stroke="#236a52" stroke-width="2" stroke-dasharray="3 2" marker-end="url(#desc-path-tip)"/><text x="78" y="127" font-size="13">按槽号配对</text>
+<path d="M280 146 V101" fill="none" stroke="#236a52" stroke-width="2" marker-end="url(#desc-path-tip)"/><text x="272" y="127" text-anchor="end" font-size="13">CPU 定位数据</text>
+<path d="M132 183 H218" fill="none" stroke="#236a52" stroke-width="2" marker-end="url(#desc-path-tip)"/><text x="175" y="172" text-anchor="middle" font-size="13">找回对象</text>
+<text x="16" y="239" font-size="14" font-weight="700">PMD 和应用使用的指针</text></g></svg><div class="narrow-figure"><strong>沿设备和 CPU 各走一遍</strong><dl><dt>设备写入</dt><dd>RX 槽 i 含有设备地址 → 设备向缓冲 B 写入帧字节 → 发布接收结果</dd><dt>PMD 认领</dt><dd>确认槽 i 对应的接收已完成 → 查软件槽表，由 i 找回对象 M → 填写 M 的包长</dd><dt>应用读取</dt><dd>RX burst 交出 M → 使用 M 的地址与偏移 → CPU 读取缓冲 B</dd></dl></div>
+<figcaption>图中 B 是 M 所描述的数据区。硬件的 IOVA 和 CPU 的虚拟地址可以有不同数值；即便两个数值恰巧相同，也要按各自地址空间解释。</figcaption></figure>
+<p>设备按队列协议发布接收结果后，PMD 检查有效的完成信息，找回 M，根据设备给出的信息填写包长等元数据，再放进 <code>rx_burst</code> 返回的指针数组。PMD 还需要用新的可写缓冲补位，一个槽日后可能关联另一个 M。不同 PMD 可采用完成环、状态位或其他所有权协议，并可能积累到阈值再补充。<strong>doorbell 通知设备有已发布的队列变化；设备完成状态告诉 PMD 哪些工作已做完。</strong> 两者的方向和用途不同，批量维护队列时不必每帧敲一次 doorbell。</p>
+<details><summary>把 burst 上限设为 4，设备只完成了两个槽，会怎样？</summary><p>在两个都可交付、没有其他分支的假设下，这次 RX 返回 2，应用只读取前两个数组元素。即使一次返回满 4，也只能说明本轮取到了上限，不能推出队列恰好已空。反过来，TX 提交 4 个却只接受 2 个时，数组后两项仍属应用。前一个 2 个表示已领取的工作，后一个 2 个表示成功移交的工作。</p></details>
+<p>这是硬件队列的机制示意。<code>net_pcap</code> 可以由软件从文件填充数据并同样返回 mbuf。仓库的 pcap 样本可以核验 M 的长度和偏移；它的 RX 次数不能用来计数物理网卡写了几次描述符或寄存器。</p>
+<p class="sources"><a href="../../../track-dpdk/docs/fundamentals/03_END_TO_END_DATA_PATH.md">RX/TX 描述符与 doorbell</a> · <a href="../../../track-dpdk/lab-dpdk-l2-forwarding/app/main.c">RX 队列怎样接入包池</a> · <a href="../../../track-dpdk-advanced/lab-dpdk-mbuf-mempool-deep-dive/records/20260629-210538-mbuf-mempool/SUMMARY.md">软件 PMD 返回的 mbuf 样本</a></p></section>
+<section id="mbuf"><h2>mbuf 指针指向什么，67 个字节又在哪里？</h2>
+<p>把 <code>rte_mbuf</code> 看成对一段包数据的描述。它记录底层缓冲起点、数据偏移、本段长度、整包长度和下一段等信息。应用拿到的是描述对象指针；要读当前段的第一个字节，要从 <code>buf_addr + data_off</code> 计算。常见直接 mbuf 可以将描述与数据区一起由池供给，也有多段、间接引用或外部缓冲等布局。</p>
+<figure class="k-diagram"><strong>从这次 pcap 的第一条样本读布局</strong><div class="byte-map"><span>mbuf 元数据<br>refcnt = 1</span><span>数据区起点到首字节<br>data_off = 128</span><span>当前段有效字节<br>data_len = 67</span></div><figcaption>本例 nb_segs=1，整包 pkt_len 也是 67。数据区内的相对范围为 [128, 195)。图按含义分段，框宽不对应字节比例。</figcaption></figure>
+<p>如果把同一组协议头拆在两个段中，<code>pkt_len</code> 足够并不保证第一段可连续读取。先检查 <code>data_len</code> 能否覆盖直接取指针所需的报头范围，不够时要用能跨段读取的方式或走清楚定义的失败分支。仓库 fastpath 在解 IPv4 前按首段长度检查，以太头后的 IHL 又决定 UDP 头的实际偏移。硬件填写的 checksum 或 RSS 元数据也必须按相应能力与标志解释。</p>
+<p>mempool 让固定大小对象重复使用，可为 lcore 保留缓存以减少共享池竞争。一次 free 若只是释放一个引用，并不必然立即产生可分配的数据缓冲；共享、克隆或多段包需要按其引用关系回收。此处单段 refcnt=1 只是观察过的一种情形。</p>
+<p class="sources"><a href="../../../track-dpdk-advanced/lab-dpdk-mbuf-mempool-deep-dive/records/20260629-210538-mbuf-mempool/SUMMARY.md">原始样本与包长</a> · <a href="../../../track-dpdk/project-user-space-fastpath/app/main.c">handle_ipv4_udp 的长度校验</a> · <a href="https://doc.dpdk.org/guides-21.11/prog_guide/mbuf_lib.html">DPDK 21.11 Mbuf Library（联网原文）</a></p></section>
+<section id="burst"><h2>收到、提交与回收，怎样给同一批缓冲对账？</h2>
+<p>普通硬件轮询模型中，驱动预先给 RX 队列投递可写缓冲。设备填好数据后，PMD 在 burst 中取出完成项并向应用交付 mbuf，补充接收缓冲的具体时机由驱动实现。<code>rte_eth_rx_burst()</code> 的上限是本次最多取几个，队列暂时为空就可能返回零；应用无须为了凑满一批而等待。批处理可以摊薄函数调用与队列维护成本，但也要考虑轮询间隔以及程序自己是否攒批。</p>
+<p>发送时，<code>rte_eth_tx_burst()</code> 返回接收了指针数组前面多少个包。其余仍归应用，可以按策略稍后重试或释放。已接收的部分要留给 PMD 处理后续回收。仓库这条 fastpath 对未接收的部分记短发并释放，且在提交前保存长度，统计字节数时无需再读取已经交出去的 mbuf。</p>
+<figure class="k-diagram" id="pool-lab"><strong>把 12 个缓冲放进四本账</strong><p>教学模型使用单段、单引用 mbuf，共 12 个，RX 目标深度为 4，无 lcore 私有缓存。这里只数缓冲对象，描述符槽位单独存在。</p>
+<div class="ledger"><div><b>池中可用</b><output id="pool-free">12</output></div><div><b>RX 队列持有</b><output id="pool-rx">0</output></div><div><b>应用持有</b><output id="pool-app">0</output></div><div><b>TX 已接收</b><output id="pool-tx">0</output></div></div>
+<div class="ex-controls" hidden><label for="pool-mode">提交 2 个时</label><select id="pool-mode"><option value="short">TX 只收 1 个</option><option value="full">TX 收下 2 个</option></select><button type="button" id="pool-back">上一步</button><button type="button" id="pool-next">下一步</button></div>
+<p class="ex-status" id="pool-readout" aria-live="polite">初始时 12 个对象都在池中。投递、交付、补位与回收后四列总和应始终为 12。</p>
+<details><summary>查看两种发送路径的完整账目</summary><p>按「池、RX、应用、TX」读四元组。投递后 (8,4,0,0)，两帧写好时仍是 (8,4,0,0)，交给应用后 (8,2,2,0)，补 RX 后 (6,4,2,0)。</p><p>短发时 TX 收 1 个，变为 (6,4,1,1)。应用释放自己留下的 1 个后是 (7,4,0,1)，PMD 回收已完成的 1 个后是 (8,4,0,0)。如果 TX 两个全收，提交后是 (6,4,0,2)，应用手里已经没有可释放的对象。PMD 回收完成的两个后同样回到 (8,4,0,0)。最后四个 RX 缓冲仍在工作。</p></details>
+<figcaption>为看清责任变化，模型拆开了 PMD 可能在一次调用中完成的多个动作。四列总和保持 12 是设定；各阶段的批量阈值与释放时机要查实际 PMD。</figcaption></figure>
+<p class="sources"><a href="../../../track-dpdk/project-user-space-fastpath/app/main.c">转发、短发与释放</a> · <a href="https://doc.dpdk.org/guides-21.11/prog_guide/poll_mode_drv.html">DPDK 21.11 Poll Mode Driver（联网原文）</a></p></section>
+<section id="workers"><h2>把指针交给另一个核，改变的是什么？</h2>
+<p>单核 run-to-completion 可以在同一个核取包、分类、发送，减少跨核交接。引入 pipeline 后，生产者把指针放入软件 ring，消费者取出之后接管包。数据未必需要复制，但指针数组、生产消费位置和后续读取的数据都有缓存与同步成本。单生产者、单消费者模式依赖真实拓扑：仓库为每个 worker 各建一个 ring，因此每个 ring 只有 main 生产、一个 worker 消费。</p>
+<figure class="k-diagram"><div class="case-grid"><div><b>共享只读表</b><p>主核预先建表 → worker 同时查询同一份规则 → 分别累计或原子更新计数</p></div><div><b>按 worker 分表</b><p>主核向两个 ring 分发 → 每个 worker 读自己的表 → 收尾时聚合结果</p></div></div><figcaption>归档样本中两种模式的两条软件队列各处理 32 个，都是命中 48、未命中 16。处理结果相同不代表并发修改规则也安全。</figcaption></figure>
+<p>控制面如果将来要在 worker 查询期间删除规则，问题在于已有 reader 可能保留了旧指针。停止新查找和等待旧 reader 离开，是两个不同阶段。QSBR 要求参与的 reader 报告经过静止点，经过合适的宽限期才回收旧对象。这里的 shared 测试在运行期间冻结规则结构；动态更新实验和 QSBR 设计文档要分别核对。</p>
+<p class="sources"><a href="../../../track-dpdk-advanced/project-dpdk-flow-pipeline/app/flow_worker.c">SP/SC、分发与退出</a> · <a href="../../../track-dpdk-advanced/project-dpdk-flow-pipeline/tests/TEST_RECORD_20260713_PHASE3_WORKER.md">两种表布局的实测</a> · <a href="../../../track-dpdk-advanced/docs/fundamentals/04_CONCURRENCY_RCU_QSBR.md">读者静止点与延后回收</a></p></section>
+<section id="placement"><h2>两颗核在工作，是否说明网卡硬件把流量分到了两条队列？</h2>
+<p>硬件 RSS 对选定报头字段计算哈希，通过重定向表选 RX 队列；应用再决定哪颗核轮询该队列。仓库 pcap PMD 的探测给出 max_rx_queues=1、reta_size=0、rss_offloads=0。flow worker 实验由主核按源地址最低位选软件 ring。两颗 worker 各处理 32 个包，与底层只有一条 RX 队列可以同时成立。</p>
+<p>NUMA 问的是另一件事：设备接在哪个节点，轮询核在哪个节点，mbuf 池的页来自哪个节点。RSS 改变流到队列的映射，移动池可能改变访问距离而不改变计数。大页减少地址翻译压力也不能保证内存是本地的。当前归档调优环境只暴露一个节点，所以可以学习控制变量的方法，不能从这份记录提取跨节点延迟。</p>
+<p class="sources"><a href="../../../track-dpdk-advanced/lab-dpdk-rss-multiqueue/records/20260629-211820-rss-multiqueue/SUMMARY.md">PMD 队列与 RETA 探测</a> · <a href="../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/records/20260629-212218-numa-burst/ENV_CHECK.log">NUMA 拓扑</a> · <a href="../index.html#placement">操作 RSS 与 NUMA 对照图</a></p></section>
+<section id="cache"><h2>为什么总池还有对象，一个 lcore 却可能暂时拿不到？</h2>
+<p>想象两个 lcore 都对同一个公共池频繁取还对象。共享队列的位置和计数需要在核之间协调；如果两颗核反复写同一条 CPU cache line，缓存一致性协议就要在它们之间交接写权限。即便两颗核更新不同字段，只要字段落在同一条 cache line，也可能发生这种额外通信。常见的 per-lcore mempool cache 把一小批<strong>空闲对象的指针</strong>留在核的本地缓存里，减少碰公共池的次数。它不会复制一批包载荷，也不会自动把底层内存页迁到该核的 NUMA 节点。</p>
+<figure class="k-diagram"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 230" role="img" aria-labelledby="cache-path-title cache-path-info" style="display:block;width:100%;max-width:34rem;height:auto;margin:0 auto">
+<title id="cache-path-title">每核缓存怎样减少对公共池的访问，又怎样影响另一核的分配</title>
+<desc id="cache-path-info">lcore A 和 lcore B 各有自己的空闲指针缓存。缓存可批量从公共池取回对象，也可批量归还。示意快照中 A 有 3 个、B 为 0、公共池为 0，B 无法从 A 的缓存直接取用。</desc>
+<defs><marker id="cache-path-tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#236a52"/></marker></defs>
+<g font-family="Microsoft YaHei,sans-serif" fill="#183831"><rect x="13" y="10" width="144" height="72" rx="4" fill="#fbfaf4" stroke="#4b7661"/><text x="85" y="35" text-anchor="middle" font-size="16" font-weight="700">lcore A 缓存</text><text x="85" y="62" text-anchor="middle" font-size="14">3 个空闲指针</text>
+<rect x="193" y="10" width="144" height="72" rx="4" fill="#fbfaf4" stroke="#9a6039"/><text x="265" y="35" text-anchor="middle" font-size="16" font-weight="700">lcore B 缓存</text><text x="265" y="62" text-anchor="middle" font-size="14">0 个空闲指针</text>
+<g stroke="#236a52" stroke-width="2" fill="none" marker-start="url(#cache-path-tip)" marker-end="url(#cache-path-tip)"><path d="M85 89 V149"/><path d="M265 89 V149"/></g>
+<text x="94" y="124" font-size="13">按批取还</text><text x="256" y="124" text-anchor="end" font-size="13">按批取还</text>
+<rect x="13" y="157" width="324" height="63" rx="4" fill="#dcebe0" stroke="#4b7661"/><text x="175" y="182" text-anchor="middle" font-size="16" font-weight="700">公共 mempool 后端</text><text x="175" y="205" text-anchor="middle" font-size="14">此刻可直接分配的对象为 0</text></g></svg><div class="narrow-figure"><strong>从 B 核看此刻的空闲对象</strong><dl><dt>核 A</dt><dd>本地缓存留有 3 个空闲对象的指针</dd><dt>核 B</dt><dd>本地缓存为 0，向公共池补充</dd><dt>公共池</dt><dd>可分配数为 0。A 缓存的 3 个没有在这里排队，B 此时可能分配失败</dd><dt>改变条件</dt><dd>若 A 将对象刷新回公共池，且没有其他核取走，B 再试时才有机会取得它们</dd></dl></div>
+<figcaption>假设快照，仅演示空闲对象的可见范围。若 A 的缓存仍保留这 3 个指针，B 的缓存和公共池都取不到对象时，B 的分配可能失败。A 自己取用、归还超出阈值或主动刷新缓存，会改变下一次的结果。</figcaption></figure>
+<p>这里有两种独立的“批”。mempool cache 决定对象如何在本地与公共池之间转移；burst 上限决定一次轮询最多交付几帧。提高 RX 上限本身不要求等满。只有程序主动攒够数量再处理、拉长轮询间隔，或一轮处理大量数据推迟了其他队列的服务时，才会引入相应等待。评估吞吐要看有效工作量，评估等待则要为同一批输入单独采集延迟分布。</p>
+<details><summary>如何用已有的 4096 帧区分 burst 效果和 cache 效果？</summary><p>先固定 burst=16。cache=0 与 64 的两行都是 4096 帧、100256 次 poll、100000 次空 poll，即各有 256 次非空轮询；归档 PPS 却分别约为 171 万与 166 万。本次 cache 调整没有改变每个有效 burst 的平均帧数，这两行也不足以说明差值来自 cache line 交接。要验证这个原因，需在相同核与节点放置下重复测量池的公共访问、每核取还分布及合适的硬件性能事件，再比较波动。</p></details>
+<p class="sources"><a href="../../../track-dpdk-advanced/docs/fundamentals/02_ADVANCED_MEMORY_AND_DATA_STRUCTURES.md">每核缓存与公共池的取还条件</a> · <a href="../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/records/20260629-212218-numa-burst/MATRIX.csv">burst × cache 实测矩阵</a> · <a href="../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/app/main.c">轮询计数、耗时与包池参数</a></p></section>
+<section id="measurement"><h2>最后的数字，到底是哪一层的性能或完成？</h2>
+<p>一份 pcap 的 burst 矩阵中，输入都是 4096 帧，结束前有 100000 次空轮询。burst=1 对应总 poll 104096，burst=32 对应 100128。扣掉空轮询后，两行分别是 4096 和 128 次非空 poll。这个差异能说明批处理减少了多少次取包调用；要比较物理线路吞吐、CPU 占用或尾延迟，则需独立的持续负载和对应的测量窗口。</p>
+<p>跨到 RDMA 后再画一次界线：TX burst 接纳包、RDMA 本地 CQE、对端应用核验载荷，是三种完成。Gateway 用固定损坏样本展示第 2 条记录在本地写完、远端仍拒绝确认。要讲清一个指标，就说清对象、观察点、单位和反例，尤其不要把不同试验的峰值拼成一次端到端实测。</p>
+<p class="sources"><a href="../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/records/20260629-212218-numa-burst/SUMMARY.md">原始 poll 矩阵</a> · <a href="../../../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md">批尾通知和远端内容校验</a></p></section>
+</main><footer><nav><a href="../atlas.html#lookup">查找具体项目</a><a href="#top">回到页首</a></nav></footer></body></html>

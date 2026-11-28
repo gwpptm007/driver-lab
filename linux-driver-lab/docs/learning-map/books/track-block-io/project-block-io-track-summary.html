@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>怎样为一次块 I/O 完成建立证据 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">块 I/O · 从网络队列迁移到存储</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-block-io/project-block-io-track-summary</p><h1>怎样为一次块 I/O 完成建立证据</h1><p class="dek">哪些结果可以证明块设备能读写，哪些能说明延迟与持久性？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">块 I/O 设计</b>
+<span class="map-verb">拆出</span>
+<b class="map-node">待验证的完成条件</b>
+<span class="map-verb">规划归档</span>
+<b class="map-node">证据索引</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>完成标签、读回正确和断电持久化各证明哪一步？</h2>
+<p>在 blk-mq 模型中，tag 帮助块层把完成事件与仍在途的 request 对应。请求结束可以释放队列深度，后续 I/O 又能复用这个编号。上层看到完成，不会因此得到数据进行了多少次介质写入、何时落到持久介质等信息。</p><p>这条路线把最小后备存储设计成 RAM。这样的实验很适合检查地址换算、多段 I/O、错误返回与清理顺序。即使用相同数据写后读回，并且 fio 统计完成了所有请求，也缺少“断电或重启后的数据”这一观察对象。写报告时让证据跨过哪个边界，就只回答那个边界以内的问题。</p>
+<figure class="depth-figure"><figcaption>从命令到验收，需要三种不同凭据</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">从命令到验收，需要三种不同凭据</title><desc id="plate-desc">请求是否结束，所问条件：可匹配的 request/tag，该条件所需观察：块层收到状态并能释放在途资源。地址是否正确，所问条件：已知偏移和不同的数据模式，该条件所需观察：逐字节读回，排除全零假阳性。数据能否跨重启，所问条件：持久后端及相应刷写语义，该条件所需观察：在重启后重新取样；RAM 设计不提供此能力</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">所问条件</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">该条件所需观察</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">请求是否结束</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">可匹配的 request/tag</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">块层收到状态并能释放在途资源</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">地址是否正确</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">已知偏移和不同的数据模式</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">逐字节读回，排除全零假阳性</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">数据能否跨重启</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">持久后端及相应刷写语义</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">在重启后重新取样；RAM 设计不提供此能力</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>请求是否结束</h4><dl><dt>所问条件</dt><dd>可匹配的 request/tag</dd><dt>该条件所需观察</dt><dd>块层收到状态并能释放在途资源</dd></dl></div><div class="lane-step"><h4>地址是否正确</h4><dl><dt>所问条件</dt><dd>已知偏移和不同的数据模式</dd><dt>该条件所需观察</dt><dd>逐字节读回，排除全零假阳性</dd></dl></div><div class="lane-step"><h4>数据能否跨重启</h4><dl><dt>所问条件</dt><dd>持久后端及相应刷写语义</dd><dt>该条件所需观察</dt><dd>在重启后重新取样；RAM 设计不提供此能力</dd></dl></div></div><p class="figure-note">第二行是内容验证，第三行增加了跨重启条件。当前目录只规划这些实验。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>教学设定：两个请求先后使用相同编号的 tag，第二次在第一次完成之后分配。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　这不意味着两次 I/O 指向同一块扇区，也不能用编号判定持久化。tag 的意义取决于当时在途的请求。</p><p><strong>核对</strong>　对照 blk-mq 的 tag 说明和验收草案，逐条写清需要请求身份、目标扇区还是重启后内容。</p></details></div>
+<p class="sources"><a href="../../../../track-block-io/project-block-io-track-summary/README.md">汇总项目的现状</a> · <a href="../../../../track-block-io/docs/03_ACCEPTANCE.md">计划中的验收口径</a> · <a href="../../../../track-block-io/docs/fundamentals/03_REQUESTS_BLK_MQ_TAGS_AND_COMPLETION.md">软件队列、硬件上下文和 tag</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#lifetime">停止访问与安全回收</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>块设备接收请求、请求完成、读回内容正确和断电后数据仍在，分别指向不同语义。汇总项目规划把它们与各自的输入、观察点和原始记录对应。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>按路线给 bio、request、队列和完成点标出上下游，写下每个阶段预期交给谁。</li>
+<li>为计划中的 ramdisk、blk-mq 与观测实验预留独立证据。读回校验应配已知写入内容；延迟分布应配请求大小、队列深度和样本窗口。</li>
+<li>汇总时将证据索引、报告和待办分开。没有运行记录的栏目保留规划状态，避免读者把路线图当作实测。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>PASS_RAMDISK_BLOCK_DEVICE</code></pre><figcaption>这是预定验收标记，要在实现后的运行记录里才能写成已通过。</figcaption></figure><p class="cite"><a href="../../../../track-block-io/docs/03_ACCEPTANCE.md">03_ACCEPTANCE.md</a> · 第 8–8 行</p></section>
+<section><h2>怎么验证</h2><p>用一个反例检查理解：内存盘上写后读回成功，但机器重启后内容丢失。这两个结果可以同时成立。现阶段可审查验收设计，待实现后再填写实测。</p>
+<p class="boundary"><strong>证据范围</strong>　该汇总目录标记 PLANNED。路线中的后续实验名不代表当前已存在相应实现。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-block-io/project-block-io-track-summary/README.md">汇总项目的现状</a><small>README.md</small></li>
+<li><a href="../../../../track-block-io/docs/03_ACCEPTANCE.md">计划中的验收口径</a><small>03_ACCEPTANCE.md</small></li>
+<li><a href="../../../../track-block-io/docs/fundamentals/05_FLUSH_FUA_DISCARD_ERRORS_AND_INTEGRITY.md">完成、刷写和持久性的区别</a><small>05_FLUSH_FUA_DISCARD_ERRORS_AND_INTEGRITY.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-simple-ramdisk.html">上一课 · 在内存里模拟一个按扇区寻址的磁盘</a></li><li><a href="../foundation/index.html">延伸 · 驱动基础 · 五周实验</a></li><li><a href="../netdev/index.html">延伸 · 网络驱动 · 从 skb 到 XDP</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">块 I/O · 从网络队列迁移到存储</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RDMA · 从对象生命周期到单边 KV · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">linux-driver-lab / track-rdma-core</p><h1>RDMA · 从对象生命周期到单边 KV</h1><p class="dek">一段应用内存怎样授权给另一端，完成队列又向谁报告结果？</p></div><section><h2>这一册怎样读</h2><p>先建立 verbs 对象和访问权限，再给队列对建链，观察 SEND/RECV 与单边读写的差异。后半段把这些语义用在独立 client/server、完成通知调优和 KV 目录更新中。</p><ol class="road" aria-label="本册学习路线"><li><a href="lab-rdma-memory-region-deep-dive.html">注册与授权</a></li><li><a href="lab-rdma-qp-state-machine.html">让队列可发送</a></li><li><a href="lab-rdma-one-sided-read-write.html">写入并核验</a></li><li><a href="project-rdma-one-sided-kv.html">维护可更新的目录</a></li></ol><p class="prose">发送端有成功 CQE，只说明这笔操作达到相应传输完成条件。远端程序是否检查了载荷，要在控制协议中另找回执。把这个判断带去读 Gateway 的负例。</p></section>
+<section id="volume-principle"><h2>为什么 WR 投进了队列、拿到成功 CQE、业务取得资源会是三种不同的判定？</h2><p>一次 verbs 提交给 provider 的是操作描述，能否完成要等相应的 CQE。此后还可能有应用层条件，例如 CAS 成功执行后仍要读回旧值，只有旧值等于比较值时交换才发生。对普通 WRITE，也要区分发起方的本地完成、远端内存的实际内容与远端进程是否观察到并接受它。</p><ol class="road"><li><a href="lab-rdma-qp-state-machine.html">先验证队列能进入正确状态</a></li><li><a href="lab-rdma-one-sided-read-write.html">区分 CQE 与目标内容核对</a></li><li><a href="project-rdma-one-sided-kv.html">看 CAS 的旧值怎样决定业务结果</a></li></ol><p class="read-across">KV 记录中 holder 和 contender 都拿到成功 CQE，前者读回旧值 4，后者读回 0。相同的完成状态得出了不同的业务判断。</p></section><section><h2>子项目阅读顺序</h2><ul class="group-list">
+<li><div><a href="lab-rdma-env-capability.html">分清工具安装、设备枚举和端口可用</a><span class="unit-name">lab-rdma-env-capability</span></div><span class="sub">装有 ibv_devinfo 的 Linux 主机，能直接开始做远端写入吗？</span></li>
+<li><div><a href="lab-rdma-verbs-object-lifecycle.html">为什么 QP 要比它依赖的资源先释放</a><span class="unit-name">lab-rdma-verbs-object-lifecycle</span></div><span class="sub">第一次写 verbs 程序，内存、队列和设备句柄分别由谁持有？</span></li>
+<li><div><a href="lab-rdma-memory-region-deep-dive.html">给同一块内存换权限会发生什么</a><span class="unit-name">lab-rdma-memory-region-deep-dive</span></div><span class="sub">一块普通 malloc 缓冲交给 RDMA 设备前，为什么还要注册？</span></li>
+<li><div><a href="lab-rdma-qp-state-machine.html">把两个 RESET 的 QP 连接起来</a><span class="unit-name">lab-rdma-qp-state-machine</span></div><span class="sub">只知道对端的 QPN，为什么还不足以把 RC 队列切到可发送状态？</span></li>
+<li><div><a href="lab-rdma-rc-pingpong.html">用两次来回区分 SEND 与 RECV 完成项</a><span class="unit-name">lab-rdma-rc-pingpong</span></div><span class="sub">发起 SEND 的一端看到了成功，谁能证明接收缓冲里确实有那串字符？</span></li>
+<li><div><a href="lab-rdma-one-sided-read-write.html">同一条 RC 连接怎样推数据又拉数据</a><span class="unit-name">lab-rdma-one-sided-read-write</span></div><span class="sub">为什么一次普通 WRITE 可以修改对端内存，却没有对端 RECV 完成项？</span></li>
+<li><div><a href="lab-rdma-ud-rocev2-model.html">读懂 UD 收到的额外 40 字节</a><span class="unit-name">lab-rdma-ud-rocev2-model</span></div><span class="sub">发送 24 字节，为什么接收完成项写了 64 字节？</span></li>
+<li><div><a href="project-rdma-rc-client-server.html">把同进程的 RDMA 实验拆成两端服务</a><span class="unit-name">project-rdma-rc-client-server</span></div><span class="sub">分成两个进程后，客户端从哪里知道服务端给了它哪一块内存？</span></li>
+<li><div><a href="project-rdma-performance-tuning.html">从 post 到 CQE，究竟在测哪段时间</a><span class="unit-name">project-rdma-performance-tuning</span></div><span class="sub">SEND 的本地完成时间和一个请求加回复的 RTT 可以直接放在同一列吗？</span></li>
+<li><div><a href="project-rdma-one-sided-kv.html">让一次 PUT 安全地找到远端槽位</a><span class="unit-name">project-rdma-one-sided-kv</span></div><span class="sub">客户端写入键值前，怎样确定写哪里、能占几个槽、旧授权是否仍有效？</span></li>
+<li><div><a href="project-rdma-core-summary.html">把 verbs 的对象、动作和证据接回一张图</a><span class="unit-name">project-rdma-core-summary</span></div><span class="sub">如何判断一句“RDMA 写成功”指的是建链、提交、设备完成还是内容正确？</span></li></ul></section><section><h2>本目录的配套材料</h2><ul class="support"><li><a href="../../../../track-rdma-core/README.md">本目录原始导读</a></li><li><a href="../../../../track-rdma-core/docs/fundamentals/README.md">专题知识底座与原理图</a></li><li><a href="../../../../track-rdma-core/tests/TEST_FLOW.md">测试流程与验收项</a></li></ul></section><section><h2>接着可以读</h2><ul class="related"><li><a href="../foundation/index.html">驱动基础 · 五周实验</a></li><li><a href="../track-dpdk-advanced/index.html">DPDK 进阶 · 规则、队列和内存放置</a></li><li><a href="../projects/index.html">综合项目 · 从软件交付到实卡复验</a></li><li><a href="../../index.html#one-write">回到连续图解</a></li></ul></section>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

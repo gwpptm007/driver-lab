@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>阻塞读如何等到异步结果 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day05</p><h1>阻塞读如何等到异步结果</h1><p class="dek">读者先睡下以后，写者怎样让它拿到已经处理好的数据？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">写者的输入</b>
+<span class="map-verb">提交异步处理</span>
+<b class="map-node">worker 结果</b>
+<span class="map-verb">置位并唤醒</span>
+<b class="map-node">等待 data_ready 的读者</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>进程睡着以后，谁保存事件，谁负责把它叫醒？</h2>
+<p>这个驱动用一份设备私有数据连接三个执行者。写进程在锁下登记输入和待处理状态，然后提交 work。worker 由内核工作队列调度，在可以睡眠的上下文里处理输入，发布结果、置 data_ready，再通知等待队列。等待队列组织睡眠任务，真正决定是否可读的是设备状态。</p><p>读进程醒来还要拿锁并重新检查。这样即使有两个读者同时等待，也不能让两个进程把同一份单槽结果都当作新的数据。相同的设计问题在网络环里表现为“通知已经到了，当前索引处是否真的有可消费项”。</p>
+<figure class="depth-figure"><figcaption>一个输入槽与三个执行者</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">一个输入槽与三个执行者</title><desc id="plate-desc">无结果，写进程：准备输入，内核 worker：尚无工作，阻塞读进程：在条件上等待。输入已登记，写进程：提交 work 后返回，内核 worker：等待调度或处理中，阻塞读进程：data_ready 尚未成立。结果发布，写进程：可观察后续状态，内核 worker：设置就绪并唤醒，阻塞读进程：取锁检查后拷贝。结果被取走，写进程：下一笔可以重新进入，内核 worker：上一笔结束，阻塞读进程：成功消费后清除就绪</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">写进程</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">内核 worker</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">阻塞读进程</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">无结果</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">准备输入</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">尚无工作</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">在条件上等待</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">输入已登记</tspan></text><rect x="164" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">提交 work 后返回</tspan></text><rect x="427" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">等待调度或处理中</tspan></text><rect x="690" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v43" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">data_ready 尚未成立</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">结果发布</tspan></text><rect x="164" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">可观察后续状态</tspan></text><rect x="427" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 197 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">设置就绪并唤醒</tspan></text><rect x="690" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 197 v43" stroke="#825028" stroke-width="3"/><text x="705" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">取锁检查后拷贝</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">结果被取走</tspan></text><rect x="164" y="257" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">下一笔可以重新进入</tspan></text><rect x="427" y="257" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 264 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">上一笔结束</tspan></text><rect x="690" y="257" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 264 v43" stroke="#825028" stroke-width="3"/><text x="705" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">成功消费后清除就绪</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>无结果</h4><dl><dt>写进程</dt><dd>准备输入</dd><dt>内核 worker</dt><dd>尚无工作</dd><dt>阻塞读进程</dt><dd>在条件上等待</dd></dl></div><div class="lane-step"><h4>输入已登记</h4><dl><dt>写进程</dt><dd>提交 work 后返回</dd><dt>内核 worker</dt><dd>等待调度或处理中</dd><dt>阻塞读进程</dt><dd>data_ready 尚未成立</dd></dl></div><div class="lane-step"><h4>结果发布</h4><dl><dt>写进程</dt><dd>可观察后续状态</dd><dt>内核 worker</dt><dd>设置就绪并唤醒</dd><dt>阻塞读进程</dt><dd>取锁检查后拷贝</dd></dl></div><div class="lane-step"><h4>结果被取走</h4><dl><dt>写进程</dt><dd>下一笔可以重新进入</dd><dt>内核 worker</dt><dd>上一笔结束</dd><dt>阻塞读进程</dt><dd>成功消费后清除就绪</dd></dl></div></div><p class="figure-note">唤醒只是执行机会；共享状态与锁才界定谁成功取走结果。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>让两个读者等待同一设备，只提交一个带识别标记的输入；分别记录两端何时返回。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　不能预先保证哪一个先拿到结果，也不能推断一次唤醒就有两份数据。</p><p><strong>核对</strong>　对照 data_ready 的设置与清除点、读操作返回值和实际字节。为另一个等待者准备下一次输入后再结束实验。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day05/demo.c">等待条件与工作函数</a> · <a href="../../../../foundation/day05/test.c">读写测试入口</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#wait">等待条件与调度</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>等待队列保存等待条件的任务，工作队列负责在可调度的上下文运行处理函数。驱动先把结果写好并设置 data_ready，再唤醒读者。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>空结果时 read 在 wait_event_interruptible 等待 data_ready。</li>
+<li>另一个进程提交输入，驱动安排工作并由 worker 更新共享结果。</li>
+<li>worker 调用 wake_up_interruptible，读者复查状态、复制结果并清除可读标志。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code> */
+ret = wait_event_interruptible(dev-&gt;read_wq, dev-&gt;data_ready);
+if (ret)
+    return ret;
+</code></pre><figcaption>wait_event_interruptible 的第二个参数是可读条件；唤醒后仍要满足它，信号导致的中断则走错误返回。</figcaption></figure><p class="cite"><a href="../../../../foundation/day05/demo.c">demo.c</a> · 第 374–378 行</p></section>
+<section><h2>怎么验证</h2><p>让读端先启动，再写入一个可辨认的输入，分别观察阻塞解除的时间与实际读回内容。</p>
+<p class="boundary"><strong>证据范围</strong>　一次唤醒只给任务重新检查条件的机会；收到信号或读者竞争时要按实际返回值判断。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day05/demo.c">等待条件与工作函数</a><small>demo.c</small></li>
+<li><a href="../../../../foundation/day05/test.c">读写测试入口</a><small>test.c</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day04.html">上一课 · 把驱动状态做成一张快照</a></li><li><a href="day06.html">下一课 · 用反复装卸和并发读写验收字符设备</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

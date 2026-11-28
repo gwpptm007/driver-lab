@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>给同一块内存换权限会发生什么 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-rdma-core/lab-rdma-memory-region-deep-dive</p><h1>给同一块内存换权限会发生什么</h1><p class="dek">一块普通 malloc 缓冲交给 RDMA 设备前，为什么还要注册？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">缓冲区与 PD</b>
+<span class="map-verb">仅申请 REMOTE_WRITE</span>
+<b class="map-node">ibv_reg_mr</b>
+<span class="map-verb">因缺少 LOCAL_WRITE 返回</span>
+<b class="map-node">EINVAL</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>MR 的权限位和地址范围，各自阻挡哪一种错误？</h2>
+<p>注册 MR 时，应用交给 provider 的是一个有起点、有长度、有访问属性的区间。注册返回的 lkey 配合本地散布聚集项描述缓冲；对端发起单边操作时还要有目标地址和有效 rkey。内存分配、注册成功、对端具备足够权限分别是三次不同的检验。</p><p>REMOTE_WRITE 允许设备因远端请求写入这段本地内存，因此注册时还要授予 LOCAL_WRITE。对照实验同时改变了另一类因素：以分配起点加 1 为 MR 开头并相应缩短长度。该例仍可注册，说明用户描述的字节区间和底层映射管理的页粒度并不要求完全相同。</p>
+<figure class="depth-figure"><figcaption>把字节区间和权限当作两道独立门槛</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">把字节区间和权限当作两道独立门槛</title><desc id="plate-desc">分配缓冲，传给注册的范围：后备内存已有起点与容量，传给注册的权限：此时还没有 MR key。偏移注册，传给注册的范围：起点加 1，长度相应减 1，传给注册的权限：完整权限，记录注册成功。权限负例，传给注册的范围：有效地址仍在分配区间，传给注册的权限：仅 REMOTE_WRITE，记录 EINVAL。释放，传给注册的范围：注销该 MR 后才能释放后备内存，传给注册的权限：原键不能继续代表有效授权</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">传给注册的范围</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">传给注册的权限</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">分配缓冲</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">后备内存已有起点与容量</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">此时还没有 MR key</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">偏移注册</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">起点加 1，长度相应减 1</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">完整权限，记录注册成功</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">权限负例</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">有效地址仍在分配区间</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">仅 REMOTE_WRITE，记录 EINVAL</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">释放</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">注销该 MR 后才能释放后备内存</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">原键不能继续代表有效授权</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>分配缓冲</h4><dl><dt>传给注册的范围</dt><dd>后备内存已有起点与容量</dd><dt>传给注册的权限</dt><dd>此时还没有 MR key</dd></dl></div><div class="lane-step"><h4>偏移注册</h4><dl><dt>传给注册的范围</dt><dd>起点加 1，长度相应减 1</dd><dt>传给注册的权限</dt><dd>完整权限，记录注册成功</dd></dl></div><div class="lane-step"><h4>权限负例</h4><dl><dt>传给注册的范围</dt><dd>有效地址仍在分配区间</dd><dt>传给注册的权限</dt><dd>仅 REMOTE_WRITE，记录 EINVAL</dd></dl></div><div class="lane-step"><h4>释放</h4><dl><dt>传给注册的范围</dt><dd>注销该 MR 后才能释放后备内存</dd><dt>传给注册的权限</dt><dd>原键不能继续代表有效授权</dd></dl></div></div><p class="figure-note">对一个区间注册成功并不扩大它的边界，也不等于已经发生过远端写入。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>设底层缓冲有 N 字节，按本例注册从第二个字节开始的 N−1 字节。第一个字节还属于这次注册吗？</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　它仍属于应用分配的原始内存，但落在这张 MR 描述的区间之外；同一页上的相邻字节不会因此获得该 MR 的权限。</p><p><strong>核对</strong>　查 run_case 怎样共同调整 address 与 length，并对照权限组与偏移组的实际输出。</p></details></div>
+<p class="sources"><a href="../../../../track-rdma-core/lab-rdma-memory-region-deep-dive/src/mr_experiments.c">五组访问属性和字节范围</a> · <a href="../../../../track-rdma-core/lab-rdma-memory-region-deep-dive/tests/TEST_RECORD_20260701.md">成功与 EINVAL 的对照</a> · <a href="../../../../track-rdma-core/docs/fundamentals/03_MEMORY_REGISTRATION_DMA_KEYS.md">注册内存、权限与设备访问</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#mm">用户虚拟地址、VMA 与 DMA</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>MR 把一段地址、长度和访问许可与 PD 联系起来，返回供设备检查的 lkey、rkey。钥匙随注册产生，数值和权限实验结果要分别解释。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>为同一段缓冲选择不同的 access 位，并把地址、长度、偏移随 ibv_reg_mr 一并提交。</li>
+<li>比较 LOCAL_WRITE、仅 REMOTE_READ、REMOTE_WRITE 未配 LOCAL_WRITE 等情况，看失败发生在注册还是实际传输。</li>
+<li>再将起点偏移一个字节，核对结果，最后对成功的 MR 逐一 ibv_dereg_mr。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>case=remote_read_only access=0x4 offset=0 aligned_4k=yes expected=success actual=success address=0x61ed006f7000 length=8192 lkey=0xd87d rkey=0xd87d result=pass
+case=remote_write_without_local_write access=0x2 offset=0 aligned_4k=yes expected=failure actual=failure errno=22 message=Invalid argument result=pass
+case=all_permissions access=0x7 offset=0 aligned_4k=yes expected=success actual=success address=0x61ed006f7000 length=8192 lkey=0xd90a rkey=0xd90a result=pass
+case=unaligned_all_permissions access=0x7 offset=1 aligned_4k=no expected=success actual=success address=0x61ed006f7001 length=8191 lkey=0xda88 rkey=0xda88 result=pass</code></pre><figcaption>对比相邻注册结果，可以将 REMOTE_WRITE 缺少 LOCAL_WRITE 的失败与偏移地址的成功区分开。</figcaption></figure><p class="cite"><a href="../../../../track-rdma-core/lab-rdma-memory-region-deep-dive/tests/TEST_RECORD_20260701.md">TEST_RECORD_20260701.md</a> · 第 40–43 行</p></section>
+<section><h2>怎么验证</h2><p>RXE 上 5 个用例符合预期。仅设置 REMOTE_WRITE 的注册以 EINVAL 失败；偏移一个字节且权限完整的用例注册成功。</p>
+<p class="boundary"><strong>证据范围</strong>　地址、键值每次可能不同。该测试验证本 provider 的注册语义，没有依次向各区域发起远端操作，也没有测量真实 RNIC 的注册成本。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-rdma-core/lab-rdma-memory-region-deep-dive/src/mr_experiments.c">权限与偏移实验矩阵</a><small>mr_experiments.c</small></li>
+<li><a href="../../../../track-rdma-core/lab-rdma-memory-region-deep-dive/tests/TEST_RECORD_20260701.md">五种注册结果</a><small>TEST_RECORD_20260701.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-rdma-verbs-object-lifecycle.html">上一课 · 为什么 QP 要比它依赖的资源先释放</a></li><li><a href="lab-rdma-qp-state-machine.html">下一课 · 把两个 RESET 的 QP 连接起来</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

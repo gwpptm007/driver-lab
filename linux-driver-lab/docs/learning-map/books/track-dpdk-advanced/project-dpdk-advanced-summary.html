@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从性能主张倒查测量条件 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">DPDK 进阶 · 规则、队列和内存放置</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-dpdk-advanced/project-dpdk-advanced-summary</p><h1>从性能主张倒查测量条件</h1><p class="dek">同事说“多核更快”，你需要先向他要哪几项记录？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">调参主张</b>
+<span class="map-verb">先核对 PMD 能力</span>
+<b class="map-node">队列与核的对应关系</b>
+<span class="map-verb">固定输入再比较</span>
+<b class="map-node">burst、空轮询与耗时</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>一个性能建议能从软件回放移植到实卡吗？</h2>
+<p>把“更快”拆成可迁移的解释和依赖设备的观测。比如固定输入后，每个非空 burst 交付更多 mbuf 会减少每包摊到的轮询调用；这个因果关系说明为什么值得尝试批量。节省多少 CPU、尾延迟变化多少，则取决于到包稀疏度、队列深度、内存位置和测量窗口。</p><p>RSS 的适用条件又不同：软件回放能验证按字段处理与计数，PMD 报告的 max_rx_queues、reta_size 等值决定这次机器能否做硬件引流试验。最终报告把跑通的 L3 路径、调参方法和缺少硬件能力的项目并列。评审时应把各论断分别指回对应记录。</p>
+<figure class="depth-figure"><figcaption>从一个说法定位最低所需证据</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 357" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">从一个说法定位最低所需证据</title><desc id="plate-desc">规则是否有效，想回答的问题：给定配置会处理哪些帧，至少需要什么：固定 pcap、逐规则与出口计数。批量是否减少调用，想回答的问题：每个非空 burst 交付几项，至少需要什么：相同包数、空轮数与非空轮数。队列是否由 NIC 分流，想回答的问题：硬件能否写进多个 RXQ，至少需要什么：RSS 能力、实际 RETA 与每队列增量。是否跨 NUMA 更快，想回答的问题：内存访问是否跨节点，至少需要什么：至少两节点、核与池放置和相同负载</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">想回答的问题</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">至少需要什么</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">规则是否有效</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">给定配置会处理哪些帧</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">固定 pcap、逐规则与出口计数</tspan></text><path d="M8 141 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">批量是否减少调</tspan><tspan x="22" dy="23">用</tspan></text><rect x="164" y="123" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">每个非空 burst 交付几项</tspan></text><rect x="559" y="123" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">相同包数、空轮数与非空轮数</tspan></text><path d="M8 219 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">队列是否由</tspan><tspan x="22" dy="23">NIC 分流</tspan></text><rect x="164" y="201" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">硬件能否写进多个 RXQ</tspan></text><rect x="559" y="201" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 208 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">RSS 能力、实际 RETA 与每队列增量</tspan></text><circle cx="8" cy="298" r="5" fill="#17654e"/><text x="22" y="304" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">是否跨 NUMA</tspan><tspan x="22" dy="23">更快</tspan></text><rect x="164" y="279" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 286 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="305" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">内存访问是否跨节点</tspan></text><rect x="559" y="279" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 286 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="305" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">至少两节点、核与池放置和相同负载</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>规则是否有效</h4><dl><dt>想回答的问题</dt><dd>给定配置会处理哪些帧</dd><dt>至少需要什么</dt><dd>固定 pcap、逐规则与出口计数</dd></dl></div><div class="lane-step"><h4>批量是否减少调用</h4><dl><dt>想回答的问题</dt><dd>每个非空 burst 交付几项</dd><dt>至少需要什么</dt><dd>相同包数、空轮数与非空轮数</dd></dl></div><div class="lane-step"><h4>队列是否由 NIC 分流</h4><dl><dt>想回答的问题</dt><dd>硬件能否写进多个 RXQ</dd><dt>至少需要什么</dt><dd>RSS 能力、实际 RETA 与每队列增量</dd></dl></div><div class="lane-step"><h4>是否跨 NUMA 更快</h4><dl><dt>想回答的问题</dt><dd>内存访问是否跨节点</dd><dt>至少需要什么</dt><dd>至少两节点、核与池放置和相同负载</dd></dl></div></div><p class="figure-note">能复用的是比对方法；每个硬件结论都要满足它自己的设备、拓扑和采样条件。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>把软件 worker 的 32/32 分布与 RSS 探测的 max_rx_queues=1 放在一起，请解释二者能否同时成立。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　可以。前者发生在应用已经从唯一 RX 队列取包以后，后者描述设备可配置的入口队列数。</p><p><strong>核对</strong>　先从 EVIDENCE_INDEX 找能力记录与软件 worker 记录，分别标出计数的产生者，再读 TUNING_CHECKLIST 核对缺失条件。</p></details></div>
+<p class="sources"><a href="../../../../track-dpdk-advanced/project-dpdk-advanced-summary/reports/EVIDENCE_INDEX.md">按结论找到原始证据</a> · <a href="../../../../track-dpdk-advanced/project-dpdk-advanced-summary/reports/TUNING_CHECKLIST.md">调参需要固定的实验条件</a> · <a href="../../../../track-dpdk-advanced/project-dpdk-flow-pipeline/tests/TEST_RECORD_20260713_PHASE3_WORKER.md">软件队列的实测归属</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#workers">软件 ring 与并发读者</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>包数、非空轮询次数、每个核的工作量和内存位置描述的是不同层面。把同一问题拆成数据、队列、核和设备能力，跨阶段的比较才有共同的条件。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>在 EVIDENCE_INDEX 找到 mbuf 采样、burst 矩阵、RSS 探测和 L3 功能结果对应的记录。</li>
+<li>按 TUNING_CHECKLIST 固定输入、核配置和设备类型，列出每次对照真正变化的参数。</li>
+<li>遇到多队列或跨 NUMA 结论，先去找能力和拓扑记录，再决定能否把曲线解释为硬件行为。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>- Start with burst sizes `1, 4, 16, 32, 64`.
+- Record RX packet count, byte count, empty polls, duration, and pps.
+- Treat pcap PMD pps as methodology evidence, not NIC line-rate evidence.</code></pre><figcaption>按清单同时保留包数、空轮询和耗时，才能解释更换批量大小后读到的速率。</figcaption></figure><p class="cite"><a href="../../../../track-dpdk-advanced/project-dpdk-advanced-summary/reports/TUNING_CHECKLIST.md">TUNING_CHECKLIST.md</a> · 第 11–13 行</p></section>
+<section><h2>怎么验证</h2><p>可用 burst=1 与 16 的相同包数解释轮询开销；若要解释硬件 RSS 的负载分布，先指出现有 net_pcap 能力记录缺了哪项。</p>
+<p class="boundary"><strong>证据范围</strong>　这个目录汇编已完成阶段与实验限制。对比清单和面试材料属于阅读产物，不产生新的 benchmark 数据。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-dpdk-advanced/project-dpdk-advanced-summary/reports/EVIDENCE_INDEX.md">原始证据索引</a><small>EVIDENCE_INDEX.md</small></li>
+<li><a href="../../../../track-dpdk-advanced/project-dpdk-advanced-summary/reports/TUNING_CHECKLIST.md">可控变量与测量方法</a><small>TUNING_CHECKLIST.md</small></li>
+<li><a href="../../../../track-dpdk-advanced/project-dpdk-advanced-summary/reports/DPDK_ADVANCED_FINAL_REPORT.md">阶段结果与限制</a><small>DPDK_ADVANCED_FINAL_REPORT.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="project-dpdk-flow-pipeline.html">上一课 · 同一类流如何经过查表、动作和 worker</a></li><li><a href="../track-dpdk/index.html">延伸 · DPDK · 用户态如何接管一批包</a></li><li><a href="../track-rdma-core/index.html">延伸 · RDMA · 从对象生命周期到单边 KV</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">DPDK 进阶 · 规则、队列和内存放置</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

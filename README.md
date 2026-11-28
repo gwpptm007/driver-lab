@@ -2,6 +2,8 @@
 
 一个以 **Linux 驱动学习 + 实验环境搭建 + 阶段交付收口** 为主线的项目仓库。
 
+克隆仓库后，在本地浏览器打开[全仓学习分册](linux-driver-lab/docs/learning-map/atlas.html)，可以按目录、技术词或问题找到每个实验的原理、过程、源码与记录。想先沿一条线学习，可读[从系统调用到远端写入的连续图解](linux-driver-lab/docs/learning-map/index.html)；在 GitHub 内阅读可从 [Markdown 导读](linux-driver-lab/docs/05_START_HERE.md)进入。
+
 这套仓库不是只放单个 demo，而是把：
 
 - 内核与 BusyBox 实验环境准备
@@ -49,8 +51,8 @@ driver-lab/
 
 第一次看这个仓库，建议按下面顺序进入：
 
-1. `kernel-src/README.md`
-2. `linux-driver-lab/docs/05_START_HERE.md`
+1. [全项目学习导读](linux-driver-lab/docs/05_START_HERE.md)
+2. [内核与 BusyBox 实验环境](kernel-src/README.md)
 3. `linux-driver-lab/docs/01_PROGRAMS.md`
 4. `linux-driver-lab/docs/03_PROGRESS.md`
 5. `linux-driver-lab/README.md`

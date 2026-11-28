@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DPDK · 用户态如何接管一批包 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">linux-driver-lab / track-dpdk</p><h1>DPDK · 用户态如何接管一批包</h1><p class="dek">PMD 返回一批 mbuf 后，哪些操作由应用自己负责？</p></div><section><h2>这一册怎样读</h2><p>先用 testpmd 验证端口或虚拟后端，再看自己的 C 转发程序如何分类、改写、提交和释放。定向输入与出口计数为排查短发和过滤提供线索。</p><ol class="road" aria-label="本册学习路线"><li><a href="lab-vmxnet3-testpmd.html">探测端口</a></li><li><a href="lab-dpdk-l2-forwarding.html">构造最小转发</a></li><li><a href="project-user-space-fastpath.html">分类与发送</a></li><li><a href="project-fastpath-traffic-test.html">用固定流量验收</a></li></ol><p class="prose">相同输入喂给 pcap PMD，可以比较软件规则处理；换成 vmxnet3 时，要重新验证队列和中断能力。虚拟交换路径的统计不会自动证明物理链路已经收到包。</p></section>
+<section id="volume-principle"><h2>统计表里都叫一个包，从驱动端口、虚拟后端到出口分别数的是什么？</h2><p>同一个 ethdev API 可以通向实际 PCI 设备、pcap 文件或另一进程的共享队列。以文件重放为入口时，一次 rx_burst 的返回项由 PMD 提供；提交 TX 后，应用只继续拥有未被接受的尾部。统计数的意义还依赖出口是哪种 PMD：net_null 接受一项可以证明本地交接，而真实或虚拟对端的接收需要再查它自己的记录。</p><ol class="road"><li><a href="lab-virtio-user-vhost.html">从两个 EAL 进程看同一交接</a></li><li><a href="project-user-space-fastpath.html">检查短发后的 mbuf 归属</a></li><li><a href="project-fastpath-traffic-test.html">识别重放和 null 的观测边界</a></li></ol><p class="read-across">一个前端有 TX 而后端 RX 仍为零的样本，与 pcap→null 中 RX/TX 对得上的样本不冲突。先写出每个端口的 PMD、方向和采样窗口。</p></section><section><h2>子项目阅读顺序</h2><ul class="group-list">
+<li><div><a href="lab-vmxnet3-testpmd.html">从 ens192 到 DPDK 端口</a><span class="unit-name">lab-vmxnet3-testpmd</span></div><span class="sub">为什么 Linux 中的网卡名消失了，testpmd 却还能看到端口？</span></li>
+<li><div><a href="lab-vhost-user-basic.html">先让 vhost 后端就绪</a><span class="unit-name">lab-vhost-user-basic</span></div><span class="sub">看到 UNIX socket 文件后，能推断出一帧数据已经经过后端吗？</span></li>
+<li><div><a href="lab-virtio-user-vhost.html">把 virtio-user 前端接到后端</a><span class="unit-name">lab-virtio-user-vhost</span></div><span class="sub">两个 testpmd 都启动后，哪两个数字能证明帧从前端走到了后端？</span></li>
+<li><div><a href="lab-dpdk-l2-forwarding.html">自己写第一条二层转发循环</a><span class="unit-name">lab-dpdk-l2-forwarding</span></div><span class="sub">拿到一批 mbuf 后，哪些由应用释放，哪些会交给发送端口？</span></li>
+<li><div><a href="project-user-space-fastpath.html">给 mbuf 加上过滤与改写</a><span class="unit-name">project-user-space-fastpath</span></div><span class="sub">输入一帧 ARP 和一帧 IPv4/ICMP，开启 UDP-only 后，它们会走同一个分支吗？</span></li>
+<li><div><a href="project-fastpath-traffic-test.html">用可重复输入检验 fastpath</a><span class="unit-name">project-fastpath-traffic-test</span></div><span class="sub">同一份 UDP 输入，怎样确认改写开关真的进入了数据面？</span></li>
+<li><div><a href="project-dpdk-media-gateway-lite.html">跟一帧媒体 UDP 走过规则表</a><span class="unit-name">project-dpdk-media-gateway-lite</span></div><span class="sub">解析成功的 UDP 为什么还要区分规则命中、改写和出口？</span></li>
+<li><div><a href="project-dpdk-v17-legacy-review.html">把 v17 媒体面经验映射到现有实现</a><span class="unit-name">project-dpdk-v17-legacy-review</span></div><span class="sub">迁移 KNI、UIO 和 UDP 改写时，怎样分清要保留的业务行为和可更换的接口？</span></li>
+<li><div><a href="project-dpdk-track-summary.html">把 DPDK 各站证据串成一条链</a><span class="unit-name">project-dpdk-track-summary</span></div><span class="sub">别人问“你的转发跑通了吗”，该引用哪一个实验来回答？</span></li></ul></section><section><h2>本目录的配套材料</h2><ul class="support"><li><a href="../../../../track-dpdk/README.md">本目录原始导读</a></li><li><a href="../../../../track-dpdk/docs/fundamentals/README.md">专题知识底座与原理图</a></li><li><a href="../../../../track-dpdk/tests/TEST_FLOW.md">测试流程与验收项</a></li></ul></section><section><h2>接着可以读</h2><ul class="related"><li><a href="../track-dpdk-advanced/index.html">DPDK 进阶 · 规则、队列和内存放置</a></li><li><a href="../track-af-xdp/index.html">AF_XDP · 内核与应用共享帧</a></li><li><a href="../projects/index.html">综合项目 · 从软件交付到实卡复验</a></li><li><a href="../../index.html#paths">回到连续图解</a></li></ul></section>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

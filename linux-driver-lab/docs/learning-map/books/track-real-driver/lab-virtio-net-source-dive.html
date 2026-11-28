@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>沿一条 RX 路径读真实 virtio_net · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">真实网卡驱动 · 从源码到观测</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-real-driver/lab-virtio-net-source-dive</p><h1>沿一条 RX 路径读真实 virtio_net</h1><p class="dek">从几千行真实驱动源码入手，怎样跟住一块接收缓冲？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">源码中的 skb_recv_done</b>
+<span class="map-verb">调度后进入</span>
+<b class="map-node">virtnet_poll</b>
+<span class="map-verb">从 virtqueue 取包</span>
+<b class="map-node">virtnet_receive 的收包循环</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>poll 刚觉得队列空了，后端又写入一个 used 项怎么办？</h2>
+<p>轮询时 guest 会抑制队列回调，把积压交给 NAPI 成批处理。难点是从轮询切回通知的瞬间：如果 guest 在早先的一次空检查后就去睡，而后端恰在回调仍被抑制时发布新完成项，这项工作可能没有新的唤醒信号。解决这个交接问题需要让共享队列状态参与判断。</p><p>快照里的 virtqueue_napi_complete 先调用 virtqueue_enable_cb_prepare 取得后续检查所需的标记。若 napi_complete_done 成功，再用 virtqueue_poll 比对是否出现新完成；发现变化就重新调度。若未能完成 NAPI 则关闭回调，保留轮询所有权。这和 PMD 常驻轮询的区别在于真实驱动要正确处理“下一次谁来叫醒我”。</p>
+<figure class="depth-figure"><figcaption>guest 准备结束本轮时的时间窗</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 335" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">guest 准备结束本轮时的时间窗</title><desc id="plate-desc">完成本轮读取，guest 前端：收到的数小于 budget，准备交回调度权，virtqueue / 后端：此刻已观察到的 used 项已处理。准备开放通知，guest 前端：enable_cb_prepare 保存检查标记，virtqueue / 后端：后端仍可以发布新 used 项。结束并复查，guest 前端：napi_complete_done 成功后执行 virtqueue_poll，virtqueue / 后端：若状态变化，前端安排下一轮。本轮未完成，guest 前端：重新关闭回调，virtqueue / 后端：后续由仍有效的 NAPI 轮询处理</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">guest 前端</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">virtqueue / 后端</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">完成本轮读取</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">收到的数小于 budget，准备交回调度权</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">此刻已观察到的 used 项已处理</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">准备开放通知</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">enable_cb_prepare 保存检查标记</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">后端仍可以发布新 used 项</tspan></text><path d="M8 208 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">结束并复查</tspan></text><rect x="164" y="190" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">napi_complete_done 成功后执行</tspan><tspan x="179" dy="23">virtqueue_poll</tspan></text><rect x="559" y="190" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">若状态变化，前端安排下一轮</tspan></text><circle cx="8" cy="287" r="5" fill="#17654e"/><text x="22" y="293" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">本轮未完成</tspan></text><rect x="164" y="268" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 275 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">重新关闭回调</tspan></text><rect x="559" y="268" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 275 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">后续由仍有效的 NAPI 轮询处理</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>完成本轮读取</h4><dl><dt>guest 前端</dt><dd>收到的数小于 budget，准备交回调度权</dd><dt>virtqueue / 后端</dt><dd>此刻已观察到的 used 项已处理</dd></dl></div><div class="lane-step"><h4>准备开放通知</h4><dl><dt>guest 前端</dt><dd>enable_cb_prepare 保存检查标记</dd><dt>virtqueue / 后端</dt><dd>后端仍可以发布新 used 项</dd></dl></div><div class="lane-step"><h4>结束并复查</h4><dl><dt>guest 前端</dt><dd>napi_complete_done 成功后执行 virtqueue_poll</dd><dt>virtqueue / 后端</dt><dd>若状态变化，前端安排下一轮</dd></dl></div><div class="lane-step"><h4>本轮未完成</h4><dl><dt>guest 前端</dt><dd>重新关闭回调</dd><dt>virtqueue / 后端</dt><dd>后续由仍有效的 NAPI 轮询处理</dd></dl></div></div><p class="figure-note">第三行与第四行是两种结果。重点在于开放通知与检查期间仍允许另一方推进队列。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>纸面令一个完成项恰好出现在 enable_cb_prepare 之后、virtqueue_poll 检查之前。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　若本次 NAPI 成功完成且检查发现变化，驱动应重新安排 poll；不能假定每一项都有单独的一次虚拟中断。</p><p><strong>核对</strong>　在真实源码快照中连读 virtqueue_napi_complete、virtqueue_napi_schedule、virtnet_poll 三个函数，分别标记准备、复查和重新调度。</p></details></div>
+<p class="sources"><a href="../../../../track-real-driver/lab-virtio-net-source-dive/docs/02_TX_RX_PATHS.md">收发路径阅读顺序</a> · <a href="../../../../track-real-driver/project-virtio-net-patch-and-trace/records/20260425_203801-virtio-net-patch-trace/patched_virtio_net.c">可核对的驱动源码快照</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#receive">通知、NAPI 与 socket</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>先锁定一个对象再追它的所有者：guest 投递空缓冲、后端写入并登记完成、驱动取回后交给网络栈。这个问题比按文件行序通读更容易核对。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从 virtnet_probe() 找到接收队列以及绑定的 NAPI，确认源码版本与队列所属设备。</li>
+<li>从 skb_recv_done() 顺着调度走到 virtnet_poll()，再看 virtnet_receive() 如何取出已完成的缓冲。</li>
+<li>顺着 receive_buf() 看普通收包何时交给网络栈，再回到 try_fill_recv() 查看后续缓冲在哪里补充。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>static int virtnet_poll(struct napi_struct *napi, int budget)
+{
+    struct receive_queue *rq =
+        container_of(napi, struct receive_queue, napi);
+    rq-&gt;stats.poll_count++;
+    struct virtnet_info *vi = rq-&gt;vq-&gt;vdev-&gt;priv;</code></pre><figcaption>先由 NAPI 找到接收队列，再看这个入口何时更新每队列计数。</figcaption></figure><p class="cite"><a href="../../../../track-real-driver/project-virtio-net-patch-and-trace/records/20260425_203801-virtio-net-patch-trace/patched_virtio_net.c">patched_virtio_net.c</a> · 第 1527–1532 行</p></section>
+<section><h2>怎么验证</h2><p>将 Stage03 的“安排轮询”和 Stage04 的“补缓冲”各选一个位置，在本仓保存的 virtio_net.c 快照中找到对应分支。examples 目录可用来练习填写笔记。</p>
+<p class="boundary"><strong>证据范围</strong>　此处以源码读图；examples 下标为 sample 的 trace 和报告是演示资料。选择了源码分支，并不能说明某次运行走到了那里。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-real-driver/lab-virtio-net-source-dive/docs/02_TX_RX_PATHS.md">收发路径阅读顺序</a><small>02_TX_RX_PATHS.md</small></li>
+<li><a href="../../../../track-real-driver/lab-virtio-net-source-dive/docs/04_STAGE_MAPPING.md">教学与真实职责映射</a><small>04_STAGE_MAPPING.md</small></li>
+<li><a href="../../../../track-real-driver/project-virtio-net-patch-and-trace/records/20260425_203801-virtio-net-patch-trace/patched_virtio_net.c">可核对的驱动源码快照</a><small>patched_virtio_net.c</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-virtio-net-runtime-observe.html">下一课 · 用空闲基线解释 ping 期间的接口计数</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">真实网卡驱动 · 从源码到观测</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

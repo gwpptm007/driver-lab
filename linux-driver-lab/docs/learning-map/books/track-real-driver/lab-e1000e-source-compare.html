@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从共享 virtqueue 切到 PCI 网卡描述符 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">真实网卡驱动 · 从源码到观测</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-real-driver/lab-e1000e-source-compare</p><h1>从共享 virtqueue 切到 PCI 网卡描述符</h1><p class="dek">看到 e1000e_poll，能否直接拿本机接口流量验证它？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">e1000e 源码入口</b>
+<span class="map-verb">静态追踪</span>
+<b class="map-node">e1000e_poll</b>
+<span class="map-verb">对照运行接口身份</span>
+<b class="map-node">ens33 绑定 e1000</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>NAPI 的上半段相似，为什么两种驱动取完成项的代码长得不同？</h2>
+<p>Linux 网络核心用统一的 NAPI 接口给驱动一轮工作预算，却不规定网卡如何保存完成信息。e1000e 的 adapter 保存本地收发环，清理函数检查硬件写回的描述符并归还软件资源。virtio_net 则通过 virtqueue_get_buf 一类接口向 transport 领取后端交回的缓冲。两种驱动都必须回答“哪一个缓冲已完成”，只是在不同层查答案。</p><p>e1000e_poll 中的 TX 回收和 RX 清理有不同的对象与计量单位。看到 poll 入口调用，不够判断它交付了几帧，甚至不足以判断这次是否以 RX 为主。运行前先用设备身份把源码和实机绑定，本仓样本将 ens33 等接口识别为 e1000，不能用这份接口统计去给 e1000e 某条清理分支填写命中次数。</p>
+<figure class="depth-figure"><figcaption>把 NAPI 的公共契约与设备私有协议分开</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 279" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">把 NAPI 的公共契约与设备私有协议分开</title><desc id="plate-desc">谁持有队列，e1000e 源码线：PCI 驱动的 adapter 与描述符环，virtio_net 源码线：每个接收队列对应 virtqueue。去哪取完成项，e1000e 源码线：RX/TX 清理例程检查环上状态，virtio_net 源码线：virtnet_receive 向 transport 取已用缓冲。如何验证运行，e1000e 源码线：核对设备确实绑定 e1000e 后采样，virtio_net 源码线：在绑定 virtio_net 的 guest 观察该接收队列</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">e1000e 源码线</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">virtio_net 源码线</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">谁持有队列</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">PCI 驱动的 adapter 与描述符环</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">每个接收队列对应 virtqueue</tspan></text><path d="M8 141 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">去哪取完成项</tspan></text><rect x="164" y="123" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">RX/TX 清理例程检查环上状态</tspan></text><rect x="559" y="123" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">virtnet_receive 向 transport 取已用缓</tspan><tspan x="574" dy="23">冲</tspan></text><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">如何验证运行</tspan></text><rect x="164" y="201" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">核对设备确实绑定 e1000e 后采样</tspan></text><rect x="559" y="201" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 208 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">在绑定 virtio_net 的 guest 观察该接收队</tspan><tspan x="574" dy="23">列</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>谁持有队列</h4><dl><dt>e1000e 源码线</dt><dd>PCI 驱动的 adapter 与描述符环</dd><dt>virtio_net 源码线</dt><dd>每个接收队列对应 virtqueue</dd></dl></div><div class="lane-step"><h4>去哪取完成项</h4><dl><dt>e1000e 源码线</dt><dd>RX/TX 清理例程检查环上状态</dd><dt>virtio_net 源码线</dt><dd>virtnet_receive 向 transport 取已用缓冲</dd></dl></div><div class="lane-step"><h4>如何验证运行</h4><dl><dt>e1000e 源码线</dt><dd>核对设备确实绑定 e1000e 后采样</dd><dt>virtio_net 源码线</dt><dd>在绑定 virtio_net 的 guest 观察该接收队列</dd></dl></div></div><p class="figure-note">最后一行换了实验层次，从能读到的源码变为需要满足设备条件的运行证据。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>将同一段流量分别与本机 e1000 接口计数、已归档的 e1000e 符号索引对照。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　前者可以证明该接口发生流量；后者可以证明源码中存在函数。两者合并仍缺少“同一个驱动在执行”的连接。</p><p><strong>核对</strong>　先读 interface_summary.txt 的绑定身份，再用当前内核与 driver/module 信息选正确的函数；静态对照则保留两条不同的完成路径。</p></details></div>
+<p class="sources"><a href="../../../../track-real-driver/lab-e1000e-source-compare/records/20260425_221737-e1000e-source-compare/SUMMARY.md">PCI 驱动源码扫描</a> · <a href="../../../../track-real-driver/lab-e1000e-source-compare/records/20260425_221737-e1000e-source-compare/runtime/interface_summary.txt">现场接口的驱动身份</a> · <a href="../../../../track-real-driver/project-virtio-net-patch-and-trace/records/20260425_203801-virtio-net-patch-trace/patched_virtio_net.c">对照真实接收队列、NAPI 与统计快照</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#receive">通知、NAPI 与 socket</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>对照驱动时先找共同的网络栈入口，再找设备提供的完成机制。virtio 收共享队列的完成项，传统 PCI 网卡通过 DMA 描述符与驱动交接。运行验证还要确定设备真正绑定了哪个驱动。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从 e1000_probe() 找 net_device、适配器私有状态和实际使用的环，再与 virtnet_probe() 的队列初始化对照。</li>
+<li>沿 e1000e_poll() 追到 TX 完成清理和 RX 收包处理，写下何时可归还 DMA 缓冲。</li>
+<li>用 ethtool -i 查当前接口，再把运行内核版本与阅读的源码版本分别记下。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>ens33:e1000, ens34:e1000, ens35:e1000</code></pre><figcaption>接口记录给出的运行驱动是 e1000；报告里走读的 e1000e 源码是另一份证据。</figcaption></figure><p class="cite"><a href="../../../../track-real-driver/lab-e1000e-source-compare/records/20260425_221737-e1000e-source-compare/runtime/interface_summary.txt">interface_summary.txt</a> · 第 1–1 行</p></section>
+<section><h2>怎么验证</h2><p>源码回归在 5.15.10 学习树找到 e1000e_poll 等入口；另一次 6.8 运行回归将 ens33 识别为 e1000，记录 RX、TX 增量均为 8。分别保留这两份证据。</p>
+<p class="boundary"><strong>证据范围</strong>　e1000 与 e1000e 是不同驱动。e1000 的运行增量不能证明 e1000e 某个回调被执行。</p><div class="evidence"><h3>先预测，再核对</h3><p>源码检查找到了 e1000e_poll()，随后 ens33 在测试中 RX、TX 各增加 8。两项合起来能证明这个函数处理了这 8 帧吗？</p><details><summary>展开推演</summary><p>先查 ens33 的身份。记录显示它运行 e1000，源码扫描针对另一驱动 e1000e，而且运行内核与阅读树的版本也不同。8 是接口计数增量；要确认某个函数实际处理过流量，必须在绑定对应驱动的接口上采集该函数或等价回调的运行证据。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-real-driver/lab-e1000e-source-compare/records/20260425_221737-e1000e-source-compare/SUMMARY.md">PCI 驱动源码扫描</a><small>SUMMARY.md</small></li>
+<li><a href="../../../../track-real-driver/lab-e1000e-source-compare/records/20260425_221737-e1000e-source-compare/runtime/interface_summary.txt">现场接口的驱动身份</a><small>interface_summary.txt</small></li>
+<li><a href="../../../../track-real-driver/tests/TEST_RECORD_20260714_REAL_DRIVER_FUNDAMENTALS.md">版本、源码入口和运行回归</a><small>TEST_RECORD_20260714_REAL_DRIVER_FUNDAMENTALS.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="project-virtio-net-patch-and-trace.html">上一课 · 将每队列的 poll 次数导出给 ethtool</a></li><li><a href="../netdev/index.html">延伸 · 网络驱动 · 从 skb 到 XDP</a></li><li><a href="../track-virtual-net/index.html">延伸 · 虚拟网络 · 跟一帧穿过 guest 与 host</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">真实网卡驱动 · 从源码到观测</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

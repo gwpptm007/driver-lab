@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从一份 15 秒报告定位下一处观察点 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">eBPF · 在正确的地方计数</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-ebpf-observability/project-linux-network-observability</p><h1>从一份 15 秒报告定位下一处观察点</h1><p class="dek">报告里 RX 为 63、GRO 为 39，能说有 24 个包丢了吗？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">网络事件</b>
+<span class="map-verb">按接口与 CPU 聚合</span>
+<b class="map-node">各阶段计数</b>
+<span class="map-verb">比较同窗</span>
+<b class="map-node">路径报告</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>为什么报告知道释放了两个 skb，却说不出来自哪块网卡？</h2>
+<p>从释放探针追一条事件。tp_kfree_skb 取协议与 reason，向 submit_event 传的接口名参数是 NULL。用户态取到空名字后将它归入 &lt;?&gt;。报告里有两条未知接口的释放，是现有探针能表达的粒度；把它们分摊给流量最大的接口，会比原始数据多承诺一层。</p><p>再对照各列单位。接口 RX 取自 netif_receive_skb，GRO 列代表进入 GRO 的事件，TX 两列对应排队和驱动开始发送。窗口里的 63、39、71 是这些观察点各自的次数。要把某次释放关联到业务，应另外保留可关联的标记、时间窗口与原因，而不能拿 RX−GRO 充当丢包数。</p>
+<figure class="depth-figure"><figcaption>字段怎样从内核流入报告</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">字段怎样从内核流入报告</title><desc id="plate-desc">RX，探针交出的字段：长度、时间、CPU、接口名，报告可以保留的归属：可按 ens33 等接口汇总。释放 skb，探针交出的字段：协议及 reason，接口名为空，报告可以保留的归属：归到未知接口一栏。调查业务异常，探针交出的字段：还需业务流或请求标识，报告可以保留的归属：现有汇总无法还原是哪两个请求</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">探针交出的字段</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">报告可以保留的归属</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">RX</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">长度、时间、CPU、接口名</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">可按 ens33 等接口汇总</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">释放 skb</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">协议及 reason，接口名为空</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">归到未知接口一栏</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">调查业务异常</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">还需业务流或请求标识</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">现有汇总无法还原是哪两个请求</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>RX</h4><dl><dt>探针交出的字段</dt><dd>长度、时间、CPU、接口名</dd><dt>报告可以保留的归属</dt><dd>可按 ens33 等接口汇总</dd></dl></div><div class="lane-step"><h4>释放 skb</h4><dl><dt>探针交出的字段</dt><dd>协议及 reason，接口名为空</dd><dt>报告可以保留的归属</dt><dd>归到未知接口一栏</dd></dl></div><div class="lane-step"><h4>调查业务异常</h4><dl><dt>探针交出的字段</dt><dd>还需业务流或请求标识</dd><dt>报告可以保留的归属</dt><dd>现有汇总无法还原是哪两个请求</dd></dl></div></div><p class="figure-note">未知接口是一份关于字段缺失的证据，不应该在展示层把它填成某块网卡。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设把某接口改为更繁忙的负载，未知接口的两次释放仍保持原记录。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　单凭新接口吞吐不能重新归属这两次旧事件；要改变归因结论，需要补采能够关联的字段。</p><p><strong>核对</strong>　先读 tp_kfree_skb 的参数，再读 get_iface 的缺省名字，最后核对 15 秒报告中的 DROP 原因与接口列。</p></details></div>
+<p class="sources"><a href="../../../../track-ebpf-observability/project-linux-network-observability/src/net_observer.bpf.c">五类事件与字段</a> · <a href="../../../../track-ebpf-observability/project-linux-network-observability/src/net_observer.c">统计与报告的生成</a> · <a href="../../../../track-ebpf-observability/project-linux-network-observability/reports/net-observe-20260606-193715.md">实测 15 秒分布</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>该程序按接口、CPU 和事件类型汇总多个观察点。GRO 有自己的处理条件，收包路径不都经过相同事件。每列的分母取决于挂载的位置。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>内核探针分别采集 RX、GRO、TX 入队、开始发送和释放事件，经 ring buffer 交给用户态。</li>
+<li>读用户态聚合逻辑，把事件分到接口与 CPU。某些释放事件没有接口信息，报告用未知接口单列。</li>
+<li>在归档报告里先核对同口径的 TX 两列，再读 RX 与 GRO 的差异，最后回到带原因的释放事件评估是否需要追加观测。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>| TX-QUEUE → TX-XMIT | 71 → 71 | 100% | OK |
+| DROP rate | 2 / 134 | 1.49% | INFO |</code></pre><figcaption>这个比值对齐的是两个本地发送侧观测点。</figcaption></figure><p class="cite"><a href="../../../../track-ebpf-observability/project-linux-network-observability/reports/net-observe-20260606-193715.md">net-observe-20260606-193715.md</a> · 第 42–43 行</p></section>
+<section><h2>怎么验证</h2><p>15 秒样本有 TX-QUEUE 71 与 TX-XMIT 71，另有两次释放记录归在未知接口。试着说明为什么不能把这两次强行分给 ens33。</p>
+<p class="boundary"><strong>证据范围</strong>　各列是事件汇总；推断丢在哪里需要更细粒度的输入标识、原因和同一窗口的上下游数据。</p><div class="evidence"><h3>先预测，再核对</h3><p>实测窗口的 71 次 TX 入队和 71 次开始发送，可以推出接收端收到了 71 个请求吗？</p><details><summary>展开推演</summary><p>这两列都在发送侧，能说明两个事件各被观察了 71 次。要把这个数字写进接收结果，需要对端接收程序的记录和可匹配的请求标识。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-ebpf-observability/project-linux-network-observability/src/net_observer.bpf.c">五类事件与字段</a><small>net_observer.bpf.c</small></li>
+<li><a href="../../../../track-ebpf-observability/project-linux-network-observability/src/net_observer.c">统计与报告的生成</a><small>net_observer.c</small></li>
+<li><a href="../../../../track-ebpf-observability/project-linux-network-observability/reports/net-observe-20260606-193715.md">实测 15 秒分布</a><small>net-observe-20260606-193715.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-libbpf-net-observer.html">上一课 · 把内核事件送给一个常驻 C 程序</a></li><li><a href="../netdev/index.html">延伸 · 网络驱动 · 从 skb 到 XDP</a></li><li><a href="../track-real-driver/index.html">延伸 · 真实网卡驱动 · 从源码到观测</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">eBPF · 在正确的地方计数</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

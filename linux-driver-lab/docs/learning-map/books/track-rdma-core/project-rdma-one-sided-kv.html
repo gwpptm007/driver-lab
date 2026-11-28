@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>让一次 PUT 安全地找到远端槽位 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-rdma-core/project-rdma-one-sided-kv</p><h1>让一次 PUT 安全地找到远端槽位</h1><p class="dek">客户端写入键值前，怎样确定写哪里、能占几个槽、旧授权是否仍有效？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">同一 KV 缓冲</b>
+<span class="map-verb">注销并重新注册 MR</span>
+<b class="map-node">地址相同、rkey 已变</b>
+<span class="map-verb">分别提交新旧键</span>
+<b class="map-node">新键成功／旧键访问错误</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>一次原子比较交换成功完成，能证明竞争者抢到了 credit 吗？</h2>
+<p>远端原子 CAS 有两层结果。CQE success 说明请求作为传输操作成功执行；返回到本地注册缓冲中的旧值决定比较是否相等，以及交换是否真正发生。若把第一层当作业务锁申请成功，两个逻辑竞争者都会错误地认为自己获准写入。</p><p>本项目把可用 credit 设为 4，持有者比较 4 并换成 0。紧随其后的竞争者仍比较 4，却读回旧值 0。两笔都可以有成功 CQE，只有第一笔拿到 credit。释放后才可能重试成功。目录哈希冲突与 rkey 轮换又是独立条件，分别约束哪个键可用、当前内存访问是否仍被授权。</p>
+<figure class="depth-figure"><figcaption>同一个远端计数在三次 CAS 之间怎样变化</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 392" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一个远端计数在三次 CAS 之间怎样变化</title><desc id="plate-desc">持有者 compare=4，swap=0，发起方读取的旧值：返回 4，与比较值相等，远端状态与业务判断：credit 从 4 变 0，取得资格。竞争者 compare=4，swap=0，发起方读取的旧值：返回 0，与比较值不同，远端状态与业务判断：credit 保持 0，本次未取得。释放并重试，发起方读取的旧值：恢复后重试读回 4，远端状态与业务判断：比较成功，再次取得资格。收尾，发起方读取的旧值：检查最终 credit，远端状态与业务判断：该次记录最后回到 4</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">发起方读取的旧值</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">远端状态与业务判断</tspan></text><path d="M8 74 v101" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">持有者</tspan><tspan x="22" dy="23">compare=4，</tspan><tspan x="22" dy="23">swap=0</tspan></text><rect x="164" y="56" width="385" height="91" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v77" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">返回 4，与比较值相等</tspan></text><rect x="559" y="56" width="385" height="91" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v77" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">credit 从 4 变 0，取得资格</tspan></text><path d="M8 175 v101" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="176" r="5" fill="#17654e"/><text x="22" y="182" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">竞争者</tspan><tspan x="22" dy="23">compare=4，</tspan><tspan x="22" dy="23">swap=0</tspan></text><rect x="164" y="157" width="385" height="91" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 164 v77" stroke="#16644d" stroke-width="3"/><text x="179" y="183" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">返回 0，与比较值不同</tspan></text><rect x="559" y="157" width="385" height="91" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 164 v77" stroke="#2a5574" stroke-width="3"/><text x="574" y="183" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">credit 保持 0，本次未取得</tspan></text><path d="M8 276 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="277" r="5" fill="#17654e"/><text x="22" y="283" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">释放并重试</tspan></text><rect x="164" y="258" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 265 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="284" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">恢复后重试读回 4</tspan></text><rect x="559" y="258" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 265 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="284" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">比较成功，再次取得资格</tspan></text><circle cx="8" cy="344" r="5" fill="#17654e"/><text x="22" y="350" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">收尾</tspan></text><rect x="164" y="325" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 332 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="351" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">检查最终 credit</tspan></text><rect x="559" y="325" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 332 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="351" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">该次记录最后回到 4</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>持有者 compare=4，swap=0</h4><dl><dt>发起方读取的旧值</dt><dd>返回 4，与比较值相等</dd><dt>远端状态与业务判断</dt><dd>credit 从 4 变 0，取得资格</dd></dl></div><div class="lane-step"><h4>竞争者 compare=4，swap=0</h4><dl><dt>发起方读取的旧值</dt><dd>返回 0，与比较值不同</dd><dt>远端状态与业务判断</dt><dd>credit 保持 0，本次未取得</dd></dl></div><div class="lane-step"><h4>释放并重试</h4><dl><dt>发起方读取的旧值</dt><dd>恢复后重试读回 4</dd><dt>远端状态与业务判断</dt><dd>比较成功，再次取得资格</dd></dl></div><div class="lane-step"><h4>收尾</h4><dl><dt>发起方读取的旧值</dt><dd>检查最终 credit</dd><dt>远端状态与业务判断</dt><dd>该次记录最后回到 4</dd></dl></div></div><p class="figure-note">同一 QP 上模拟两个逻辑竞争者足以说明返回值语义，本次没有测到两台客户端的真实并发。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>只看 holder 与 contender 两个 CQE 的 success 字样，再与返回旧值一起判断，两种读法结论是否相同？</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　只读 CQE 会误判两者都成功取用。结合旧值后，第二位拿到的是竞争失败的业务结果，credit 没有被覆盖。</p><p><strong>核对</strong>　用 Phase 4 的 old/compare/swap 行复核，再将 Phase 5 的同桶完整键冲突和 Phase 6 的授权轮换分别归到目录和 MR 层。</p></details></div>
+<p class="sources"><a href="../../../../track-rdma-core/project-rdma-one-sided-kv/tests/TEST_RECORD_20260713_PHASE4_CAS_CONTENTION.md">CAS 返回旧值与最终 credit</a> · <a href="../../../../track-rdma-core/project-rdma-one-sided-kv/tests/TEST_RECORD_20260713_PHASE5_DYNAMIC_DIRECTORY.md">同桶不同键的拒绝结果</a> · <a href="../../../../track-rdma-core/project-rdma-one-sided-kv/tests/TEST_RECORD_20260713_PHASE6_RKEY_ROTATION.md">相同地址上的授权轮换</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#measurement">计数、耗时与远端完成</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>服务端注册记录区、目录及 credit 计数。客户端先取得 MR 元数据，从目录找到槽，使用 credit 约束在途请求，最后将带校验的记录用单侧 WR 写入。目录、并发约束和授权有效期各自需要验证。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>经 TCP 取得远端地址与 rkey；在动态目录中用 FNV-1a 确定位置，区分已有键、空位与碰撞。</li>
+<li>用远端原子操作处理 credit，比较 CAS 成功和竞争失败时计数的变化，再对一个批次只在尾部请求通知。</li>
+<li>PUT/GET 通过 WRITE/READ 传输记录，读回核对键、内容与校验值，再归还 credit。</li>
+<li>重新注册同一缓冲，换用新 rkey 重做读写，最后用旧键再发一笔以确认旧授权已经失效。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>kv_rkey_rotate old=0x2ba new=0x433 addr=0x567107b52000
+kv_client_rotated_rkey_write_cqe cqe_wr_id=5901 status=success opcode=1 byte_len=264
+kv_client_rotated_rkey_read_cqe cqe_wr_id=5902 status=success opcode=2 byte_len=264
+KV_RKEY_ROTATION_ACCESS_PASS
+kv_client_stale_rkey_write_cqe cqe_wr_id=5903 status=remote access error opcode=0 byte_len=0
+KV_STALE_RKEY_REJECT_PASS</code></pre><figcaption>缓冲重新注册后，新键可读写，旧键提交的工作请求在 CQE 中报告远端访问错误。</figcaption></figure><p class="cite"><a href="../../../../track-rdma-core/project-rdma-one-sided-kv/tests/TEST_RECORD_20260713_PHASE6_RKEY_ROTATION.md">TEST_RECORD_20260713_PHASE6_RKEY_ROTATION.md</a> · 第 31–36 行</p></section>
+<section><h2>怎么验证</h2><p>轮换记录中地址不变，新键的读写成功，旧键的 CQE 为 remote access error。结合目录、credit 与批尾的单项日志才能解释一笔 PUT 的完整条件。</p>
+<p class="boundary"><strong>证据范围</strong>　CAS 竞争在同一条 QP 上模拟两个逻辑竞争者。该项目没有把这个结果扩展为双客户端、多 QP 并发、故障重连或真实 RNIC 性能。</p><div class="evidence"><h3>先预测，再核对</h3><p>服务端对同一块 KV 缓冲注销并重新注册 MR，地址保持不变。客户端若使用缓存的旧 rkey，能否根据地址相同判断 PUT 成功？应在哪里验收？</p><details><summary>展开推演</summary><p>旧地址只说明写入位置没有搬家，旧 rkey 所对应的授权已结束。看 Phase 6 的配对结果：新键 WRITE 和 READ 的本地完成项成功，旧键 WRITE 的工作请求编号 5903 返回 remote access error。该失败用例排在最后，后续不复用这条 QP，因此这份结果也不能说明已具备错误后的自动重连。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-rdma-core/project-rdma-one-sided-kv/src/kv_client.c">KV、远端原子与批处理</a><small>kv_client.c</small></li>
+<li><a href="../../../../track-rdma-core/project-rdma-one-sided-kv/tests/TEST_RECORD_20260713_PHASE5_DYNAMIC_DIRECTORY.md">目录查找与碰撞</a><small>TEST_RECORD_20260713_PHASE5_DYNAMIC_DIRECTORY.md</small></li>
+<li><a href="../../../../track-rdma-core/project-rdma-one-sided-kv/tests/TEST_RECORD_20260713_PHASE6_RKEY_ROTATION.md">同址换键后的正负对照</a><small>TEST_RECORD_20260713_PHASE6_RKEY_ROTATION.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="project-rdma-performance-tuning.html">上一课 · 从 post 到 CQE，究竟在测哪段时间</a></li><li><a href="project-rdma-core-summary.html">下一课 · 把 verbs 的对象、动作和证据接回一张图</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

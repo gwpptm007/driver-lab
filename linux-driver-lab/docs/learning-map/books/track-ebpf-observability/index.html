@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>eBPF · 在正确的地方计数 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">linux-driver-lab / track-ebpf-observability</p><h1>eBPF · 在正确的地方计数</h1><p class="dek">观察到一条内核事件，怎么判断它能解释哪一段数据路径？</p></div><section><h2>这一册怎样读</h2><p>从 bpftrace 的短脚本开始，对照 kprobe 与 tracepoint 的挂载位置，再把字段传给 libbpf 用户态程序，最后按接口和 CPU 生成可复核的报告。</p><ol class="road" aria-label="本册学习路线"><li><a href="lab-bpftrace-netdev-observe.html">确认事件触发</a></li><li><a href="lab-kprobe-trace-napi-poll.html">数一次轮询</a></li><li><a href="lab-libbpf-net-observer.html">把事件送到用户态</a></li><li><a href="project-linux-network-observability.html">对齐采集窗口</a></li></ol><p class="prose">读报告中的 TX 入队与开始发送两列。两列相等支持对该窗口内两个观测点做数量对照；要证明某个 UDP 负载到了对端，还得换观察点并匹配序号。</p></section>
+<section id="volume-principle"><h2>一次观测的分母如何从“调用”变成“事件”，再变成“报告里的一列”？</h2><p>kprobe 在函数边界数调用，tracepoint 在内核公开的事件上取字段，用户侧报告又按 CPU、接口或事件类型聚合这些条目。一个 NAPI poll 可处理多个包，某些接收路径会经过 GRO，释放事件也不一定有接口名。跨层相减前应确认两列观察的是同一批对象，而且完成了采样。</p><ol class="road"><li><a href="lab-kprobe-trace-napi-poll.html">先识别函数调用的计数点</a></li><li><a href="lab-libbpf-net-observer.html">跟踪事件怎样送到用户态</a></li><li><a href="project-linux-network-observability.html">核对报告的接口维度和分母</a></li></ol><p class="read-across">15 秒报告列出 RX=63、GRO=39、两次释放归入未知接口；63−39 不是丢包数，未知接口也不能直接分给 ens33。</p></section><section><h2>子项目阅读顺序</h2><ul class="group-list">
+<li><div><a href="lab-bpftrace-netdev-observe.html">在 RX、TX 和软中断入口放置计数器</a><span class="unit-name">lab-bpftrace-netdev-observe</span></div><span class="sub">接口上明明有流量，为什么选错观察点就可能看到零？</span></li>
+<li><div><a href="lab-kprobe-trace-napi-poll.html">内核版本换了，如何找到那一次 poll？</a><span class="unit-name">lab-kprobe-trace-napi-poll</span></div><span class="sub">怎么把“这颗 CPU 正在处理网络软中断”与“它进入了 NAPI poll”联系起来？</span></li>
+<li><div><a href="lab-tracepoint-skb-path.html">沿协议栈追踪 skb 的几个路口</a><span class="unit-name">lab-tracepoint-skb-path</span></div><span class="sub">TX 入队、驱动开始发送和释放 skb，分别能回答什么？</span></li>
+<li><div><a href="lab-libbpf-net-observer.html">把内核事件送给一个常驻 C 程序</a><span class="unit-name">lab-libbpf-net-observer</span></div><span class="sub">为什么观测器需要内核端、共享事件结构和用户态读取循环三部分？</span></li>
+<li><div><a href="project-linux-network-observability.html">从一份 15 秒报告定位下一处观察点</a><span class="unit-name">project-linux-network-observability</span></div><span class="sub">报告里 RX 为 63、GRO 为 39，能说有 24 个包丢了吗？</span></li></ul></section><section><h2>本目录的配套材料</h2><ul class="support"><li><a href="../../../../track-ebpf-observability/README.md">本目录原始导读</a></li><li><a href="../../../../track-ebpf-observability/docs/fundamentals/README.md">专题知识底座与原理图</a></li><li><a href="../../../../track-ebpf-observability/tests/TEST_FLOW.md">测试流程与验收项</a></li></ul></section><section><h2>接着可以读</h2><ul class="related"><li><a href="../netdev/index.html">网络驱动 · 从 skb 到 XDP</a></li><li><a href="../track-real-driver/index.html">真实网卡驱动 · 从源码到观测</a></li><li><a href="../project-linux-network-data-plane/index.html">网络数据面 · 六条路径的横向实验</a></li><li><a href="../../index.html#proof">回到连续图解</a></li></ul></section>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

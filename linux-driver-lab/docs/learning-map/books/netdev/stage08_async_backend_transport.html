@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>敲门以后，让另一个执行者处理队列 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">netdev/stage08_async_backend_transport</p><h1>敲门以后，让另一个执行者处理队列</h1><p class="dek">发送函数已经返回，谁会在稍后把请求真正做完？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">TX 队列与 doorbell</b>
+<span class="map-verb">唤醒</span>
+<b class="map-node">后端 worker</b>
+<span class="map-verb">发布完成并触发</span>
+<b class="map-node">软件 IRQ</b>
+<span class="map-verb">调度</span>
+<b class="map-node">NAPI poll</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>doorbell 已经敲过一次，后端还可能需要再次排队吗？</h2>
+<p>前端发布描述符并排入 workqueue 后即可返回，真正处理由可被调度的后台工作项完成。backend_running 表示这项工作正在执行，doorbell_pending 表示还有待处理的提醒。两者承担不同职责，仅凭发送函数返回，既不能读出后台何时获得 CPU，也不能断定它会一次处理完。</p><p>后台循环同时检查待取 TX、可写 RX 和 backend_batch 三个条件。用完本批预算且仍有待取 TX、仍有 RX 空间时，代码重新置 pending 并准备再次排队。若 RX 已无预投缓冲，即使 TX 有工作也缺少写入目的地。这个依赖在硬件队列中依然存在，但这里的时间差来自软件工作队列和 NAPI 调度。</p>
+<figure class="depth-figure"><figcaption>以三笔已发布请求、backend_batch=2 为例</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 268" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">以三笔已发布请求、backend_batch=2 为例</title><desc id="plate-desc">发布，发送前端：三个描述符等待处理，backend_work：收到 doorbell，等待调度，接收/NAPI：RX 缓冲预投递。第一批，发送前端：发送函数可已返回，backend_work：最多处理两个，若条件满足则 requeue，接收/NAPI：出现可消费的完成槽。下一批，发送前端：第三个请求仍待后台取，backend_work：有可写 RX 才能继续，接收/NAPI：poll 取数据并补充空槽</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">发送前端</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">backend_work</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">接收/NAPI</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">发布</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">三个描述符等待处理</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">收到 doorbell，等待调度</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">RX 缓冲预投递</tspan></text><path d="M8 141 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">第一批</tspan></text><rect x="164" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">发送函数可已返回</tspan></text><rect x="427" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">最多处理两个，若条件满足则</tspan><tspan x="442" dy="23">requeue</tspan></text><rect x="690" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v54" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">出现可消费的完成槽</tspan></text><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">下一批</tspan></text><rect x="164" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">第三个请求仍待后台取</tspan></text><rect x="427" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 208 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">有可写 RX 才能继续</tspan></text><rect x="690" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 208 v43" stroke="#825028" stroke-width="3"/><text x="705" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">poll 取数据并补充空槽</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>发布</h4><dl><dt>发送前端</dt><dd>三个描述符等待处理</dd><dt>backend_work</dt><dd>收到 doorbell，等待调度</dd><dt>接收/NAPI</dt><dd>RX 缓冲预投递</dd></dl></div><div class="lane-step"><h4>第一批</h4><dl><dt>发送前端</dt><dd>发送函数可已返回</dd><dt>backend_work</dt><dd>最多处理两个，若条件满足则 requeue</dd><dt>接收/NAPI</dt><dd>出现可消费的完成槽</dd></dl></div><div class="lane-step"><h4>下一批</h4><dl><dt>发送前端</dt><dd>第三个请求仍待后台取</dd><dt>backend_work</dt><dd>有可写 RX 才能继续</dd><dt>接收/NAPI</dt><dd>poll 取数据并补充空槽</dd></dl></div></div><p class="figure-note">第二行与第三行之间存在调度间隔。有无工作、能否推进、是否已经完成，可以用三个不同条件回答。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>纸面把 backend_batch 从足够大改为 2，三帧同时待发且 RX 空间充足。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　至少需要两次后台处理机会。若在第一批后把可写 RX 耗尽，仅增加后台执行机会也无法搬完所有帧。</p><p><strong>核对</strong>　查看后台 while 的三个条件、backend_requeue_count 和 rx_no_posted；用单次 timeline 看事件顺序，避免把某次纳秒差当成设备固定延迟。</p></details></div>
+<p class="sources"><a href="../../../../netdev/stage08_async_backend_transport/driver/netdev_stage08.c">异步前后端与时间戳</a> · <a href="../../../../netdev/stage08_async_backend_transport/records/20260418-001506-full-smoke/timeline_check.txt">四段间隔的原始输出</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#sync">执行上下文与同步</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>doorbell 是告诉后端队列有新工作的信号。工作内容仍留在队列里，独立 worker 可以稍后消费，所以提交、处理与完成发生在不同时刻。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>前端填好发送槽并敲 doorbell，把工作排给 backend worker。</li>
+<li>worker 取得已提交的描述符，将数据转到接收侧并触发软件 IRQ 通知。</li>
+<li>NAPI 接手完成项，清理 TX、消费 RX 并补缓冲；时间线记录四段交接的先后。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>doorbell-&gt;backend = 13847ns
+backend-&gt;irq = 70ns
+irq-&gt;poll = 2044ns</code></pre><figcaption>doorbell 和后台开始执行是两个时间点，记录给出了它们之间的时间差。</figcaption></figure><p class="cite"><a href="../../../../netdev/stage08_async_backend_transport/records/20260418-001506-full-smoke/timeline_check.txt">timeline_check.txt</a> · 第 3–5 行</p></section>
+<section><h2>怎么验证</h2><p>完整实验的 timeline_check 给出 submit→doorbell 140 ns、doorbell→backend 13,847 ns、backend→IRQ 70 ns、IRQ→poll 2,044 ns。先判断顺序是否成立，再解释哪段在等待调度。</p>
+<p class="boundary"><strong>证据范围</strong>　这些是一次软件时间线的样本。同一个系统中的 worker 与 IRQ 模型无法给出真实 PCI 设备的固定延迟。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../netdev/stage08_async_backend_transport/driver/netdev_stage08.c">异步前后端与时间戳</a><small>netdev_stage08.c</small></li>
+<li><a href="../../../../netdev/stage08_async_backend_transport/records/20260418-001506-full-smoke/timeline_check.txt">四段间隔的原始输出</a><small>timeline_check.txt</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="stage07_real_queue_model.html">上一课 · 给提交、消费和回收各留一个游标</a></li><li><a href="stage09_multi_queue_scaling.html">下一课 · 用一条帧流追出队列号</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

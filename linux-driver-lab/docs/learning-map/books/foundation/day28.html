@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把 PCI 基础链的结论指回原始证据 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day28</p><h1>把 PCI 基础链的结论指回原始证据</h1><p class="dek">“W4 通过”这个判断由哪些各自独立的实验支持？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">W4 各日 records</b>
+<span class="map-verb">收集并索引</span>
+<b class="map-node">逐项原始证据</b>
+<span class="map-verb">核对例外</span>
+<b class="map-node">PCI 阶段总结</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>把一周结果画成一条线时，设备模型在哪一步切换了？</h2>
+<p>前半周通过 ivshmem 学习 PCI 枚举、绑定与共享 BAR 协议，后半周切换到 QEMU EDU 学习 MSI、用户态触发工具及循环装卸。两个模型同属 PCI 却有不同设备 ID 和寄存器语义。学习关系可以连续，单个设备上的运行证据有明确分界。</p><p>按事实产生的位置分层，lspci 是枚举证据，probe 与 BAR 日志是资源证据，读回内容是协议证据，前后中断计数是通知证据，装卸汇总是重复生命周期证据。Day22 的旧摘要误判正说明应把每个结论连回最原始的那个观测点。</p>
+<figure class="depth-figure"><figcaption>把周报告展开成两组设备与三类能力</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">把周报告展开成两组设备与三类能力</title><desc id="plate-desc">设备发现与绑定，ivshmem 记录：Day22 串口、Day23 probe，QEMU EDU 记录：对应 EDU 日的 probe，本轮验证对象：设备身份与绑定关系。数据与通知，ivshmem 记录：Day24 BAR2 协议读回，QEMU EDU 记录：Day25/26 触发与 IRQ 状态，本轮验证对象：两种设备的不同接口。重复生命周期，ivshmem 记录：不从 BAR 读回推断轮数，QEMU EDU 记录：Day27 循环总账，本轮验证对象：重复初始化和清理</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">ivshmem 记录</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">QEMU EDU 记录</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">本轮验证对象</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">设备发现与绑定</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">Day22 串口、Day23 probe</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">对应 EDU 日的 probe</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">设备身份与绑定关系</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">数据与通知</tspan></text><rect x="164" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">Day24 BAR2 协议读回</tspan></text><rect x="427" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">Day25/26 触发与 IRQ 状态</tspan></text><rect x="690" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v43" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">两种设备的不同接口</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">重复生命周期</tspan></text><rect x="164" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">不从 BAR 读回推断轮数</tspan></text><rect x="427" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 197 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">Day27 循环总账</tspan></text><rect x="690" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 197 v43" stroke="#825028" stroke-width="3"/><text x="705" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">重复初始化和清理</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>设备发现与绑定</h4><dl><dt>ivshmem 记录</dt><dd>Day22 串口、Day23 probe</dd><dt>QEMU EDU 记录</dt><dd>对应 EDU 日的 probe</dd><dt>本轮验证对象</dt><dd>设备身份与绑定关系</dd></dl></div><div class="lane-step"><h4>数据与通知</h4><dl><dt>ivshmem 记录</dt><dd>Day24 BAR2 协议读回</dd><dt>QEMU EDU 记录</dt><dd>Day25/26 触发与 IRQ 状态</dd><dt>本轮验证对象</dt><dd>两种设备的不同接口</dd></dl></div><div class="lane-step"><h4>重复生命周期</h4><dl><dt>ivshmem 记录</dt><dd>不从 BAR 读回推断轮数</dd><dt>QEMU EDU 记录</dt><dd>Day27 循环总账</dd><dt>本轮验证对象</dt><dd>重复初始化和清理</dd></dl></div></div><p class="figure-note">拼接学习路线时要给每个箭头注明设备模型，防止写成同一张卡的端到端性能报告。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>将“该设备的 BAR2 架构已验证且同一模型通过 200 次 MSI 装卸”拆成两个可独立核对的句子。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　BAR2 读写源于 ivshmem，200 次来自 EDU。要对单一型号作合并结论，还需该型号自己的全套记录。</p><p><strong>核对</strong>　回查 day28_w4_summary 的各日出处，给每项写出模型、run ID、原始文件与结论。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day28/scripts/01_collect_w4_evidence.sh">收集跨日材料</a> · <a href="../../../../foundation/day28/output/day28_w4_summary.md">逐日结论与旧摘要修正</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>一条学习链用到两种设备模型。ivshmem 用于枚举、绑定和内存窗口，QEMU EDU 用于 MSI、用户工具和反复装卸。不同证据只能回答对应环节。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从 W4 总结追到 Day22 的 serial.log，比较原始枚举与旧摘要的分歧。</li>
+<li>把 Day23/24 的 BAR 映射与读写记录配对，再找到 Day25/26 的中断与工具记录。</li>
+<li>以 Day27 的 200 次循环结束，核对快照与脚本如何将各轮记录编成索引。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>- 说明：旧版 `run-summary.md` 存在误判，应以 `serial.log` 原始 marker 为准
+- 证据：serial.log 中出现 ivshmem 设备 ID 1af4:1110
+- 证据：serial.log 中出现 lspci -vv marker
+- 证据：serial.log 中出现 dmesg PCI marker
+- 证据：serial.log 中出现 COMPLETE marker</code></pre><figcaption>周总结解释为何改用原始串口 marker 作证，并逐项指出可以到哪里交叉核对。</figcaption></figure><p class="cite"><a href="../../../../foundation/day28/output/day28_w4_summary.md">day28_w4_summary.md</a> · 第 14–18 行</p></section>
+<section><h2>怎么验证</h2><p>从总结任选五项结论，指出设备模型、记录目录及决定性的输出，而不只引用报告中的“通过”。</p>
+<p class="boundary"><strong>证据范围</strong>　本日对已留存的记录作复核，没有新增硬件实验；两种设备的结果不应混写为同一设备能力。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day28/scripts/01_collect_w4_evidence.sh">收集跨日材料</a><small>01_collect_w4_evidence.sh</small></li>
+<li><a href="../../../../foundation/day28/output/day28_w4_summary.md">逐日结论与旧摘要修正</a><small>day28_w4_summary.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day27.html">上一课 · 200 次装卸怎样检查资源生命周期</a></li><li><a href="day29.html">下一课 · CPU 和设备为什么要两个地址</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

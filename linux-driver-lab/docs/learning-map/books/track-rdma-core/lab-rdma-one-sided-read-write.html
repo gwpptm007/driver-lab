@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>同一条 RC 连接怎样推数据又拉数据 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-rdma-core/lab-rdma-one-sided-read-write</p><h1>同一条 RC 连接怎样推数据又拉数据</h1><p class="dek">为什么一次普通 WRITE 可以修改对端内存，却没有对端 RECV 完成项？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">左端源缓冲与 lkey</b>
+<span class="map-verb">投递 WRITE 301</span>
+<b class="map-node">右端地址与 rkey</b>
+<span class="map-verb">设备按授权写入</span>
+<b class="map-node">右缓冲出现目标字符串</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>READ 和 WRITE 都由左端发起，究竟哪块缓冲必须等完成后才能使用？</h2>
+<p>单边操作把“谁发起”和“数据流向”解耦。WRITE 的本地 SGE 是源，remote_addr 与 rkey 描述目标；READ 的本地 SGE 是目的，远端授权区间成为源。QP 的发起者没有改变，反过来的是设备读写的内存方向。两笔工作都可通过 ibv_post_send 投递，因此函数名本身也判断不了数据方向。</p><p>普通 WRITE 无须远端预投接收 WR，通常就没有远端 RECV CQE 供应用读取。READ 成功完成后，发起者可以读取目标缓冲里的返回字节；WRITE 的本地 CQE 也不意味着远端应用已经消费了数据。本实验能直接校验另一侧内容，是因为两套缓冲由同一进程安排，换成两个进程须再设计业务确认。</p>
+<figure class="depth-figure"><figcaption>固定发起者，换一次数据流向</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 346" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">固定发起者，换一次数据流向</title><desc id="plate-desc">请求 301 WRITE，左端本地 MR：读取本地源 SGE，右端授权 MR：按目标地址与 rkey 写入。WRITE 完成，左端本地 MR：左端取得成功 CQE，右端授权 MR：本例另由程序对照目标字符串。请求 401 READ，左端本地 MR：准备本地目标 SGE，右端授权 MR：从授权源范围读取。READ 完成，左端本地 MR：左端 CQE 后比较本地目标，右端授权 MR：无需右端 RECV CQE</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">左端本地 MR</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">右端授权 MR</tspan></text><path d="M8 74 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">请求 301</tspan><tspan x="22" dy="23">WRITE</tspan></text><rect x="164" y="56" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">读取本地源 SGE</tspan></text><rect x="559" y="56" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">按目标地址与 rkey 写入</tspan></text><path d="M8 152 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="153" r="5" fill="#17654e"/><text x="22" y="159" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">WRITE 完成</tspan></text><rect x="164" y="134" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 141 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="160" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">左端取得成功 CQE</tspan></text><rect x="559" y="134" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 141 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="160" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">本例另由程序对照目标字符串</tspan></text><path d="M8 219 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">请求 401</tspan><tspan x="22" dy="23">READ</tspan></text><rect x="164" y="201" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">准备本地目标 SGE</tspan></text><rect x="559" y="201" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 208 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">从授权源范围读取</tspan></text><circle cx="8" cy="298" r="5" fill="#17654e"/><text x="22" y="304" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">READ 完成</tspan></text><rect x="164" y="279" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 286 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="305" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">左端 CQE 后比较本地目标</tspan></text><rect x="559" y="279" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 286 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="305" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">无需右端 RECV CQE</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>请求 301 WRITE</h4><dl><dt>左端本地 MR</dt><dd>读取本地源 SGE</dd><dt>右端授权 MR</dt><dd>按目标地址与 rkey 写入</dd></dl></div><div class="lane-step"><h4>WRITE 完成</h4><dl><dt>左端本地 MR</dt><dd>左端取得成功 CQE</dd><dt>右端授权 MR</dt><dd>本例另由程序对照目标字符串</dd></dl></div><div class="lane-step"><h4>请求 401 READ</h4><dl><dt>左端本地 MR</dt><dd>准备本地目标 SGE</dd><dt>右端授权 MR</dt><dd>从授权源范围读取</dd></dl></div><div class="lane-step"><h4>READ 完成</h4><dl><dt>左端本地 MR</dt><dd>左端 CQE 后比较本地目标</dd><dt>右端授权 MR</dt><dd>无需右端 RECV CQE</dd></dl></div></div><p class="figure-note">表格在两列之间换了源和目标，没有新增一条右端 RQ 交付路径。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>如果两端分属不同进程，保留左端的 301 成功 CQE，但删除右端的内容校验与回执，仍能回答哪些问题？</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　左端可以判断这笔 WRITE 的传输完成状态；现有证据无法回答右端业务是否识别或使用了新内容。</p><p><strong>核对</strong>　对照主程序中操作码、SGE 和远端字段的赋值，再对比日志中 cqe_wr_id 与 *_payload 两类行。</p></details></div>
+<p class="sources"><a href="../../../../track-rdma-core/lab-rdma-one-sided-read-write/src/main.c">READ 与 WRITE 的本地及远端字段</a> · <a href="../../../../track-rdma-core/lab-rdma-one-sided-read-write/tests/TEST_RECORD_20260701.md">两个方向的 CQE 与读回</a> · <a href="../../../../track-rdma-core/docs/fundamentals/07_ONE_SIDED_ATOMIC_CONSISTENCY.md">单边访问与应用可见性</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#measurement">计数、耗时与远端完成</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>一侧操作直接指明目标 MR 的地址和 rkey。WRITE 从本地搬到远端，READ 方向相反；普通 READ/WRITE 的完成由发起端 CQ 报告。应用要确认字节内容，还需要查看正确的缓冲。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>在同进程创建、注册两边的缓冲并连接两个 RC QP，向发起端提供对端地址、rkey 和范围。</li>
+<li>以 wr_id=301 把左侧字符串写进右侧 MR，等本地成功 CQE，再检查右缓冲。</li>
+<li>让右侧准备另一字符串，投递 wr_id=401 的 READ，完成后检查左侧读回的字节。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>wr.send_flags = IBV_SEND_SIGNALED;
+/* address 与 rkey 共同描述远端 MR；远端应用不需要 post receive。 */
+wr.wr.rdma.remote_addr = (uintptr_t)remote-&gt;buf;
+wr.wr.rdma.rkey = remote-&gt;mr-&gt;rkey;
+
+if (ibv_post_send(local-&gt;qp, &amp;wr, &amp;bad_wr) != 0)
+    return -1;
+return poll_one(session, operation);</code></pre><figcaption>目标地址、远端密钥和本地完成通知在一次请求里各有字段，提交后程序另行轮询完成。</figcaption></figure><p class="cite"><a href="../../../../track-rdma-core/lab-rdma-one-sided-read-write/src/main.c">main.c</a> · 第 155–162 行</p></section>
+<section><h2>怎么验证</h2><p>记录同时含 301 的 WRITE 完成与 remote_payload 校验、401 的 READ 完成与 local_payload 校验，两个方向都没有远端 RECV CQE。</p>
+<p class="boundary"><strong>证据范围</strong>　本实验能在一个进程中直接查看两个缓冲。跨进程要另外交换 MR 元数据；本地完成也不代表远端业务已经消费或持久化。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-rdma-core/lab-rdma-one-sided-read-write/src/main.c">源缓冲、远端地址与两种 WR</a><small>main.c</small></li>
+<li><a href="../../../../track-rdma-core/lab-rdma-one-sided-read-write/tests/TEST_RECORD_20260701.md">WRITE／READ 的 CQE 和字符串</a><small>TEST_RECORD_20260701.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-rdma-rc-pingpong.html">上一课 · 用两次来回区分 SEND 与 RECV 完成项</a></li><li><a href="lab-rdma-ud-rocev2-model.html">下一课 · 读懂 UD 收到的额外 40 字节</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>让接收缓冲页面有明确的下一任主人 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">netdev/stage11_page_pool_rx</p><h1>让接收缓冲页面有明确的下一任主人</h1><p class="dek">把一页包数据包装成 skb，驱动何时才能把这页拿回来？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">每队列 page_pool</b>
+<span class="map-verb">分配</span>
+<b class="map-node">RX 槽中的页</b>
+<span class="map-verb">用 build_skb 包装</span>
+<b class="map-node">持有页的 skb</b>
+<span class="map-verb">上送</span>
+<b class="map-node">协议栈</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>清空 RX 槽位时，是谁还在引用原来的页？</h2>
+<p>描述符归还给队列、skb 交给协议栈、底层页可再次交给设备，这三个时刻可以相隔很远。build_skb 成功时，新的 skb 使用已有页里的数据；把旧槽的指针清零，目的是移除驱动对该槽原内容的引用，协议栈中的 skb 仍需要那些字节。此时给该槽 refill 应取得可用的页，不能仅凭槽已经腾空就覆盖原页。</p><p>若 build_skb 返回空，则没有 skb 接走这页，驱动会直接 page_pool_recycle_direct、记录失败、清槽并尝试 refill。对照 Stage13 的成功分支还能看到明确的 skb_mark_for_recycle 调用。评价 Stage11 时应分清“驱动不再持有页”和“通过页池的指定回收路径重新使用了同一页”，后者要检查实际标记、引用释放和计数的定义。</p>
+<figure class="depth-figure"><figcaption>同一个 READY 槽，两种责任转移</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一个 READY 槽，两种责任转移</title><desc id="plate-desc">认领 READY，build_skb 成功：页和有效长度仍在槽里，build_skb 失败：页和有效长度仍在槽里。分叉，build_skb 成功：skb 接管数据，上交协议栈，build_skb 失败：无人接管，驱动直接将页归还池。复位旧槽，build_skb 成功：清除槽引用并单独尝试补位，build_skb 失败：清除槽引用并单独尝试补位。谁能复用原页，build_skb 成功：要等 skb 数据引用释放，build_skb 失败：已走显式直接回收路径</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">build_skb 成功</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">build_skb 失败</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">认领 READY</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">页和有效长度仍在槽里</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">页和有效长度仍在槽里</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">分叉</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">skb 接管数据，上交协议栈</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">无人接管，驱动直接将页归还池</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">复位旧槽</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">清除槽引用并单独尝试补位</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">清除槽引用并单独尝试补位</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">谁能复用原页</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">要等 skb 数据引用释放</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">已走显式直接回收路径</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>认领 READY</h4><dl><dt>build_skb 成功</dt><dd>页和有效长度仍在槽里</dd><dt>build_skb 失败</dt><dd>页和有效长度仍在槽里</dd></dl></div><div class="lane-step"><h4>分叉</h4><dl><dt>build_skb 成功</dt><dd>skb 接管数据，上交协议栈</dd><dt>build_skb 失败</dt><dd>无人接管，驱动直接将页归还池</dd></dl></div><div class="lane-step"><h4>复位旧槽</h4><dl><dt>build_skb 成功</dt><dd>清除槽引用并单独尝试补位</dd><dt>build_skb 失败</dt><dd>清除槽引用并单独尝试补位</dd></dl></div><div class="lane-step"><h4>谁能复用原页</h4><dl><dt>build_skb 成功</dt><dd>要等 skb 数据引用释放</dd><dt>build_skb 失败</dt><dd>已走显式直接回收路径</dd></dl></div></div><p class="figure-note">第三行两列看起来相同，最后一行却不同。判断数据寿命需要追踪移交对象，而不仅仅是观察槽状态。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>推演一个上层消费者长时间持有 skb 的情形，再与同一槽的一次 build_skb 失败比较。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　前者的槽可以已经补上，但原页尚被引用；后者会直接回收并增加 pp_build_skb_fail。只比较 pp_alloc 无法区分两种寿命。</p><p><strong>核对</strong>　定位 stage11_consume_rx_one 的两个清槽分支，将成功路径与 Stage13 的 skb_mark_for_recycle 放在一起核对，说明当前日志能证明到哪一步。</p></details></div>
+<p class="sources"><a href="../../../../netdev/stage11_page_pool_rx/driver/netdev_stage11_soft.c">成功和失败的页面交接</a> · <a href="../../../../netdev/stage11_page_pool_rx/records/20260420-011034-stage11-soft-smoke/pp_check.txt">缓冲分配增量</a> · <a href="../../../../netdev/stage13_offload_basics/driver/netdev_stage13_soft.c">后续阶段显式设置 skb 回收标志</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#dma">CPU 地址与设备地址</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>page_pool 为接收队列提供页面。build_skb 可以直接用现有内存建立报文描述；一旦 skb 接管，驱动就不能把同一页立即重投给设备。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>每条 RX 队列从自己的池调用 page_pool_dev_alloc_pages()，把页面挂到可写槽。</li>
+<li>完成后，驱动用 build_skb() 将页面中的数据交给网络栈。若构造失败，调用 page_pool_recycle_direct() 归还未交出的页。</li>
+<li>清理已消费槽并补空缓冲；对照 pp_alloc、pp_build_skb_fail 和测试帧消费数，分清申请活动与实际交包。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>pp_check PASSED: total pp_alloc delta=29036, pp_build_skb_fail delta=0</code></pre><figcaption>同一行给出分配增量和构造 skb 失败增量。回收效率还需结合具体回收计数解释。</figcaption></figure><p class="cite"><a href="../../../../netdev/stage11_page_pool_rx/records/20260420-011034-stage11-soft-smoke/pp_check.txt">pp_check.txt</a> · 第 1–1 行</p></section>
+<section><h2>怎么验证</h2><p>一次 pp_check 记录 pp_alloc 增量 29,036，pp_build_skb_fail 增量为 0，配套 smoke 为 PASS。pp_alloc 计成功补入 RX 槽的页，失败的分配尝试不计入，测试帧数另计。</p>
+<p class="boundary"><strong>证据范围</strong>　成功交给 skb 后，页面最终如何释放要按这份驱动和对应内核跟踪。单靠分配计数无法证明每一页都回到同一个池，也不能给出端到端零拷贝结论。</p><div class="evidence"><h3>先预测，再核对</h3><p>假设某槽已经拿到页面，这一次 build_skb() 却失败了。此时协议栈持有几份该页的 skb？驱动还能直接归还页面吗？</p><details><summary>展开推演</summary><p>协议栈还没收到 skb。失败分支调用 page_pool_recycle_direct()，让 pp_build_skb_fail 加一，清理原槽后尝试补位。若 build_skb() 成功并已把 skb 交给网络栈，同一个槽就不能再拿这张旧页直接补位。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../netdev/stage11_page_pool_rx/driver/netdev_stage11_soft.c">成功和失败的页面交接</a><small>netdev_stage11_soft.c</small></li>
+<li><a href="../../../../netdev/stage11_page_pool_rx/records/20260420-011034-stage11-soft-smoke/pp_check.txt">缓冲分配增量</a><small>pp_check.txt</small></li>
+<li><a href="../../../../netdev/stage11_page_pool_rx/records/20260420-011034-stage11-soft-smoke/SMOKE_REPORT.md">整轮 smoke 结论</a><small>SMOKE_REPORT.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="stage10_msix_per_queue_irq.html">上一课 · 把中断向量对回队列</a></li><li><a href="stage12_ethtool_control_plane.html">下一课 · 让标准工具读懂驱动</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

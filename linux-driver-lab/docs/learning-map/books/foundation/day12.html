@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>用 regmap 描述一组寄存器 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day12</p><h1>用 regmap 描述一组寄存器</h1><p class="dek">寄存器偏移、读写权限和中断状态能否放进统一访问层？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">debugfs 的 poke</b>
+<span class="map-verb">写寄存器</span>
+<b class="map-node">regmap 访问层</b>
+<span class="map-verb">检查后更新</span>
+<b class="map-node">软件寄存器</b>
+<span class="map-verb">读取时汇总</span>
+<b class="map-node">snapshot</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>为什么合法寄存器地址也未必可写？</h2>
+<p>regmap 把地址合法、读写权限、具体寄存器行为拆成独立检查。此驱动使用固定 stride，越过范围或偏移未对齐都不会找到合法寄存器。落在有效范围后，也只有 CTRL 和 WORK_MS 允许写入，其他统计字段由设备模型更新。</p><p>寄存器后端以 mutex 保护 regs[]，此配置允许睡眠，缓存模式为 REGCACHE_NONE。CTRL 只保留允许的位；WORK_MS 再把延迟限制到 5000。于是“写接口成功”与“读回的位模式和输入完全相同”是两个可分别验证的条件。</p>
+<figure class="depth-figure"><figcaption>一次写入要经过的三道判断</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">一次写入要经过的三道判断</title><desc id="plate-desc">写 CTRL，输入：给出包含多个位的值，访问规则：地址合法且允许写，后端结果：只保留 writable mask。写 WORK_MS，输入：设定超出 5000 的值，访问规则：允许写该字段，后端结果：模型钳制为 5000。写统计寄存器，输入：目标地址可用于读，访问规则：该项不在写入白名单，后端结果：统计值由事件路径维护</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">输入</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">访问规则</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">后端结果</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">写 CTRL</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">给出包含多个位的值</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">地址合法且允许写</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">只保留 writable mask</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">写 WORK_MS</tspan></text><rect x="164" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">设定超出 5000 的值</tspan></text><rect x="427" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">允许写该字段</tspan></text><rect x="690" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v43" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">模型钳制为 5000</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">写统计寄存器</tspan></text><rect x="164" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">目标地址可用于读</tspan></text><rect x="427" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 197 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">该项不在写入白名单</tspan></text><rect x="690" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 197 v43" stroke="#825028" stroke-width="3"/><text x="705" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">统计值由事件路径维护</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>写 CTRL</h4><dl><dt>输入</dt><dd>给出包含多个位的值</dd><dt>访问规则</dt><dd>地址合法且允许写</dd><dt>后端结果</dt><dd>只保留 writable mask</dd></dl></div><div class="lane-step"><h4>写 WORK_MS</h4><dl><dt>输入</dt><dd>设定超出 5000 的值</dd><dt>访问规则</dt><dd>允许写该字段</dd><dt>后端结果</dt><dd>模型钳制为 5000</dd></dl></div><div class="lane-step"><h4>写统计寄存器</h4><dl><dt>输入</dt><dd>目标地址可用于读</dd><dt>访问规则</dt><dd>该项不在写入白名单</dd><dt>后端结果</dt><dd>统计值由事件路径维护</dd></dl></div></div><p class="figure-note">权限和字段语义处在不同层；允许写的寄存器也可能改变写入值。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>源码推演：分别向 WORK_MS 请求 4900 和 6000，随后读取对应快照。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　若进入该后端写分支，前者保留 4900，后者封顶 5000。相同的请求发往只读计数器不能这样改变值。</p><p><strong>核对</strong>　对照 demo_regmap_writeable_reg、demo_regmap_reg_write、regmap_config 与读取快照，找出每一步负责哪一项检查。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day12/demo_regmap.c">后端、权限与快照</a> · <a href="../../../../foundation/day12/README.md">寄存器实验入口</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#binding">从总线匹配、probe 到 BAR 映射</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>regmap 把寄存器的范围、步长、读写规则和实际后端分开。这个实验用软件维护寄存器视图，让读者同时观察配置值和处理中断的状态。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从 demo_regmap_config 找到可读、可写与易变寄存器的判断函数。</li>
+<li>通过 debugfs 的 poke 或 trigger 走写入及事件路径，再读 snapshot。</li>
+<li>沿 demo_regmap_reg_read 和 demo_regmap_reg_write 找到软件后端维护的值，用它解释快照。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>static const struct regmap_config demo_regmap_config = {
+    .name = DRV_NAME,
+    .reg_bits = 32,
+    .val_bits = 32,
+    .reg_stride = DEMO_REG_STRIDE,
+    .max_register = DEMO_MAX_REGISTER,
+    .readable_reg = demo_regmap_readable_reg,
+    .writeable_reg = demo_regmap_writeable_reg,</code></pre><figcaption>寄存器宽度、地址步长与可读写回调共同限定访问方式；调用者不能随意选择一个偏移试写。</figcaption></figure><p class="cite"><a href="../../../../foundation/day12/demo_regmap.c">demo_regmap.c</a> · 第 309–316 行</p></section>
+<section><h2>怎么验证</h2><p>对照一次允许的操作前后的快照，再根据 writeable_reg 预测哪些目标应被拒绝。</p>
+<p class="boundary"><strong>证据范围</strong>　该实验的寄存器由软件模拟；真实设备的访问宽度、读副作用和写一清除规则须以设备手册为准。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day12/demo_regmap.c">后端、权限与快照</a><small>demo_regmap.c</small></li>
+<li><a href="../../../../foundation/day12/README.md">寄存器实验入口</a><small>README.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day11.html">上一课 · 把中断工作分成两段</a></li><li><a href="day13.html">下一课 · 用 function_graph 拆开 IRQ 与 worker</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>对同一份输入只改变 burst 与缓存 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">DPDK 进阶 · 规则、队列和内存放置</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-dpdk-advanced/lab-dpdk-numa-burst-tuning</p><h1>对同一份输入只改变 burst 与缓存</h1><p class="dek">包数相同，burst 调大后为什么 poll 次数会变？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">固定 4096 包</b>
+<span class="map-verb">改变 burst 和 cache</span>
+<b class="map-node">15 组测量</b>
+<span class="map-verb">扣除 empty_polls</span>
+<b class="map-node">得到非空轮询数</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>一次能取 16 帧，为什么不能直接断言延迟提升了 16 倍？</h2>
+<p>每次调用 rx_burst 有循环、函数和队列访问的固定开销。相同输入下，批量返回多帧能分摊这部分工作。这个实验同时记录 polls 和 empty_polls，用两者相减得到有返回的轮数；单看总调用次数会把样本耗尽后的空轮询也算成有效处理。</p><p>mempool cache 改变 lcore 与公共包池之间的取还节奏，NUMA 则决定访问哪一个节点的内存。提高 burst 并没有同时改变数据的内存归属。用单节点 pcap 测 PPS 混合了回放和轮询代价，也没有记录每帧等待时间，不能用它解释跨节点传输或应用尾延迟。</p>
+<figure class="depth-figure"><figcaption>同一批数据的三个分母</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一批数据的三个分母</title><desc id="plate-desc">包数，应取的数量：rx_packets，允许解释的现象：已处理的固定输入。有效轮数，应取的数量：polls − empty_polls，允许解释的现象：每个非空 burst 的平均帧数。运行时间，应取的数量：计时窗口的秒数，允许解释的现象：这套软件回放的吞吐。节点位置，应取的数量：lcore、包池的 socket，允许解释的现象：是否真正具备跨 NUMA 对照</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">应取的数量</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">允许解释的现象</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">包数</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">rx_packets</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">已处理的固定输入</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">有效轮数</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">polls − empty_polls</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">每个非空 burst 的平均帧数</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">运行时间</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">计时窗口的秒数</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">这套软件回放的吞吐</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">节点位置</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">lcore、包池的 socket</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">是否真正具备跨 NUMA 对照</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>包数</h4><dl><dt>应取的数量</dt><dd>rx_packets</dd><dt>允许解释的现象</dt><dd>已处理的固定输入</dd></dl></div><div class="lane-step"><h4>有效轮数</h4><dl><dt>应取的数量</dt><dd>polls − empty_polls</dd><dt>允许解释的现象</dt><dd>每个非空 burst 的平均帧数</dd></dl></div><div class="lane-step"><h4>运行时间</h4><dl><dt>应取的数量</dt><dd>计时窗口的秒数</dd><dt>允许解释的现象</dt><dd>这套软件回放的吞吐</dd></dl></div><div class="lane-step"><h4>节点位置</h4><dl><dt>应取的数量</dt><dd>lcore、包池的 socket</dd><dt>允许解释的现象</dt><dd>是否真正具备跨 NUMA 对照</dd></dl></div></div><p class="figure-note">先固定输入比较批处理，再单独改变内存放置。两个实验回答不同问题。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>用记录中的 4096 帧分别除以 burst=1 与 16 时的非空轮数，再尝试用相同数字计算每帧 P99。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　前两项分别给出约 1 帧与 16 帧一轮。只有聚合包数和总时间时，P99 无法由这些数确定。</p><p><strong>核对</strong>　在矩阵里固定 cache 列，对照两行 polls、empty_polls 和 rx_packets；单列写出需要另外采集的逐帧时间样本。</p></details></div>
+<p class="sources"><a href="../../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/app/main.c">探测循环、计时和结果字段</a> · <a href="../../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/records/20260629-212218-numa-burst/SUMMARY.md">burst/cache 实验矩阵</a> · <a href="../../../../track-dpdk-advanced/docs/fundamentals/06_PROFILING_AND_DEBUGGING.md">性能指标与观测窗口</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#cache">缓存、批次和测量窗口</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>burst 控制每次最多拿几个包，一次轮询的固定开销由多包分摊。mempool 的每核缓存影响对象复用。核、内存、设备所在 NUMA 节点是另一组变量，需要单独控制。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>固定 pcap 与待处理包数，依次改变 burst_size，记录每轮最多能取多少 mbuf。</li>
+<li>对每个 burst 重复三种 mbuf_cache 配置，一起记录 rx_packets、polls、empty_polls 和耗时。</li>
+<li>先比同一批包需要多少非空轮询，再读 PPS；用 CPU/NUMA 拓扑确认这组样本控制了哪些位置条件。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>burst_size,mbuf_cache,rx_packets,rx_bytes,duration_sec,pps,polls,empty_polls
+1,0,4096,274432,0.002680,1528523.61,104096,100000
+1,64,4096,274432,0.002394,1711215.65,104096,100000
+1,250,4096,274432,0.002413,1697373.55,104096,100000
+4,0,4096,274432,0.002427,1688014.11,101024,100000</code></pre><figcaption>固定缓存配置比较 burst=1 和 4 的行，用 polls 减 empty_polls 即可算出真正取到包的轮询次数。</figcaption></figure><p class="cite"><a href="../../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/records/20260629-212218-numa-burst/SUMMARY.md">SUMMARY.md</a> · 第 24–28 行</p></section>
+<section><h2>怎么验证</h2><p>矩阵有 5 个 burst 值、3 个缓存值。4096 包在 burst=1 时用了 4096 次非空轮询，burst=16 时为 256 次，可由 polls 减 empty_polls 算出。</p>
+<p class="boundary"><strong>证据范围</strong>　环境只暴露一个 NUMA 节点，离线输入和等待结束的空轮询也影响时间。记录解释本机趋势，不能推出硬件吞吐最优参数。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/app/main.c">轮询与测量字段</a><small>main.c</small></li>
+<li><a href="../../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/records/20260629-212218-numa-burst/SUMMARY.md">15 组对照数据</a><small>SUMMARY.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-dpdk-rss-multiqueue.html">上一课 · 先问设备能提供几条 RX 队列</a></li><li><a href="lab-dpdk-vfio-iommu-boundary.html">下一课 · 看懂设备访问与 DMA 隔离的区别</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">DPDK 进阶 · 规则、队列和内存放置</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

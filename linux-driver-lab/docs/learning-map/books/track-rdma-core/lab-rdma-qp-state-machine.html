@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把两个 RESET 的 QP 连接起来 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-rdma-core/lab-rdma-qp-state-machine</p><h1>把两个 RESET 的 QP 连接起来</h1><p class="dek">只知道对端的 QPN，为什么还不足以把 RC 队列切到可发送状态？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">RESET</b>
+<span class="map-verb">配置端口与权限</span>
+<b class="map-node">INIT</b>
+<span class="map-verb">填对端 QPN、PSN、GID</span>
+<b class="map-node">RTR</b>
+<span class="map-verb">填发送和重试参数</span>
+<b class="map-node">RTS</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>连接参数为什么分三次交给可靠连接 QP？</h2>
+<p>RESET 刚创建了队列对象，INIT 要定位本地端口和访问属性。进入 RTR 才将接收端的视角固定下来，包括对端 QPN、预期接收的起始 PSN 和路径信息。设置的不只是状态枚举，还需要在 attr_mask 中说明哪些字段有效。仅在结构体内写好字段而没有匹配的掩码，provider 无从按这次调用正确解释这些参数。</p><p>进入 RTS 时设置自己的发送初始 PSN、超时和重试等发送条件。两端参数必须成对理解：左端期待接收的初始序号要对上右端准备发送的序号。代码中直接尝试 RESET 跳 RTR 的负例还只提供了 STATE 字段，能验证该请求被拒，不能单独用它测出所有失败究竟由哪一个条件触发。</p>
+<figure class="depth-figure"><figcaption>把左右端的参数配在同一行</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">把左右端的参数配在同一行</title><desc id="plate-desc">INIT，本地 QP 需要说明：本地 port、P_Key 与访问属性，对端必须如何对应：另一端也完成自己的初始化。RTR，本地 QP 需要说明：dest_qp_num 与 rq_psn，对端必须如何对应：指向对端 QPN，并期待对端初始 PSN。RTS，本地 QP 需要说明：本地 sq_psn、超时与重试策略，对端必须如何对应：对端 RTR 预期与本地发送序号相合。查状态，本地 QP 需要说明：ibv_query_qp 看已接受的状态，对端必须如何对应：数据能否交付还要独立测试</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">本地 QP 需要说明</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">对端必须如何对应</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">INIT</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">本地 port、P_Key 与访问属性</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">另一端也完成自己的初始化</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">RTR</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">dest_qp_num 与 rq_psn</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">指向对端 QPN，并期待对端初始 PSN</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">RTS</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">本地 sq_psn、超时与重试策略</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">对端 RTR 预期与本地发送序号相合</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">查状态</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">ibv_query_qp 看已接受的状态</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">数据能否交付还要独立测试</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>INIT</h4><dl><dt>本地 QP 需要说明</dt><dd>本地 port、P_Key 与访问属性</dd><dt>对端必须如何对应</dt><dd>另一端也完成自己的初始化</dd></dl></div><div class="lane-step"><h4>RTR</h4><dl><dt>本地 QP 需要说明</dt><dd>dest_qp_num 与 rq_psn</dd><dt>对端必须如何对应</dt><dd>指向对端 QPN，并期待对端初始 PSN</dd></dl></div><div class="lane-step"><h4>RTS</h4><dl><dt>本地 QP 需要说明</dt><dd>本地 sq_psn、超时与重试策略</dd><dt>对端必须如何对应</dt><dd>对端 RTR 预期与本地发送序号相合</dd></dl></div><div class="lane-step"><h4>查状态</h4><dl><dt>本地 QP 需要说明</dt><dd>ibv_query_qp 看已接受的状态</dd><dt>对端必须如何对应</dt><dd>数据能否交付还要独立测试</dd></dl></div></div><p class="figure-note">两个 QP 都到 RTS 是建链配置的证据；验证 SEND 或 WRITE 需要后续数据和完成项。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>给定左端发送起始 PSN 为 L、右端为 R，在纸上填满左右两端的 rq_psn 与 sq_psn。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　左端 SQ=L、RQ=R，右端 SQ=R、RQ=L。检查时应顺着数据方向跨端对齐，而不能简单把一端两个字段都写成自己的值。</p><p><strong>核对</strong>　对照 qp_state.c 里 peer-&gt;psn 和 endpoint-&gt;psn 的取值，核实实测负例的请求字段和返回 errno。</p></details></div>
+<p class="sources"><a href="../../../../track-rdma-core/lab-rdma-qp-state-machine/src/qp_state.c">三个状态的字段与掩码</a> · <a href="../../../../track-rdma-core/lab-rdma-qp-state-machine/tests/TEST_RECORD_20260701.md">非法迁移和成功状态记录</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#measurement">计数、耗时与远端完成</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>RC 队列以状态转换分阶段装入参数。INIT 确定端口和权限，RTR 需要对端及路径信息，RTS 补上本端发送与重试参数。配置错误会在相应转换处暴露。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>创建左右两个 QP，查询 RESET；故意直接尝试 RESET→RTR，记录 verbs 返回值。</li>
+<li>正常路径先进入 INIT，再填双方 QPN、接收 PSN 和 GID 等路径参数，分别进入 RTR。</li>
+<li>补齐发送 PSN、超时和重试等设置后进入 RTS，逐端点查询状态，将失败的 GID 选择与成功记录对比。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>negative=RESET_to_RTR expected=failure actual=failure errno=22 result=pass
+endpoint=left qp_num=244 state=INIT
+endpoint=right qp_num=245 state=INIT
+endpoint=left qp_num=244 state=RTR
+endpoint=right qp_num=245 state=RTR
+endpoint=left qp_num=244 state=RTS
+endpoint=right qp_num=245 state=RTS</code></pre><figcaption>同一轮先记录跳步失败，再逐端点记录 INIT、RTR 和 RTS。</figcaption></figure><p class="cite"><a href="../../../../track-rdma-core/lab-rdma-qp-state-machine/tests/TEST_RECORD_20260701.md">TEST_RECORD_20260701.md</a> · 第 36–42 行</p></section>
+<section><h2>怎么验证</h2><p>实测直接跳过 INIT 返回 errno=22。选择可用 GID index 1 后，左右两个 QP 依次到达 INIT、RTR、RTS。</p>
+<p class="boundary"><strong>证据范围</strong>　RTS 说明连接参数被 provider 接受。消息有没有被对端消费还要继续做 SEND/RECV 与内容校验。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-rdma-core/lab-rdma-qp-state-machine/src/qp_state.c">转换属性与状态查询</a><small>qp_state.c</small></li>
+<li><a href="../../../../track-rdma-core/lab-rdma-qp-state-machine/tests/TEST_RECORD_20260701.md">合法路径及跳步失败</a><small>TEST_RECORD_20260701.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-rdma-memory-region-deep-dive.html">上一课 · 给同一块内存换权限会发生什么</a></li><li><a href="lab-rdma-rc-pingpong.html">下一课 · 用两次来回区分 SEND 与 RECV 完成项</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

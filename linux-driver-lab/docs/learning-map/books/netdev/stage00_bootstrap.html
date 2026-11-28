@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>给网卡实验选对内核与工具 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">netdev/stage00_bootstrap</p><h1>给网卡实验选对内核与工具</h1><p class="dek">还没写驱动，怎样判断下一步能在哪个环境运行？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">目标架构与运行模式</b>
+<span class="map-verb">探测路径</span>
+<b class="map-node">discovered_paths.env</b>
+<span class="map-verb">结合工具清单生成</span>
+<b class="map-node">Stage00 准备报告</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>从环境报告到内核模块，中间还差哪两层匹配？</h2>
+<p>驱动在运行内核的地址空间执行。编译器决定产物使用哪种指令，目标内核构建目录提供配置、生成的头文件及模块所需符号信息；启动的内核又决定这些符号在运行时能否接上。因此主机能执行 gcc、目标能加载模块、目标驱动能收包，分别需要不同的证据。</p><p>读 generate_stage00_report.sh 可以看见 READY 的精确定义：两个采集文件存在就写 yes。discover_paths.sh 会把找不到的可选命令留空；check_host_tools.sh 会在清单里写 MISS。两个文件都生成和某项工具缺失完全可以同时发生。选择下一阶段前，要打开清单看目标依赖。</p>
+<figure class="depth-figure"><figcaption>同一个 yes 穿过不了的三个边界</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一个 yes 穿过不了的三个边界</title><desc id="plate-desc">发现工具，宿主机采集：command -v 探测编译器、QEMU，目标内核所需证据：目标内核镜像和 rootfs 只有路径提示。生成报告，宿主机采集：两份采集文件存在，READY=yes，目标内核所需证据：尚未生成与目标匹配的 .ko。进入实验，宿主机采集：按所选架构使用构建树，目标内核所需证据：在目标加载模块，再检查注册和收包</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">宿主机采集</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">目标内核所需证据</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">发现工具</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">command -v 探测编译器、QEMU</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">目标内核镜像和 rootfs 只有路径提示</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">生成报告</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">两份采集文件存在，READY=yes</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">尚未生成与目标匹配的 .ko</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">进入实验</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">按所选架构使用构建树</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">在目标加载模块，再检查注册和收包</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>发现工具</h4><dl><dt>宿主机采集</dt><dd>command -v 探测编译器、QEMU</dd><dt>目标内核所需证据</dt><dd>目标内核镜像和 rootfs 只有路径提示</dd></dl></div><div class="lane-step"><h4>生成报告</h4><dl><dt>宿主机采集</dt><dd>两份采集文件存在，READY=yes</dd><dt>目标内核所需证据</dt><dd>尚未生成与目标匹配的 .ko</dd></dl></div><div class="lane-step"><h4>进入实验</h4><dl><dt>宿主机采集</dt><dd>按所选架构使用构建树</dd><dt>目标内核所需证据</dt><dd>在目标加载模块，再检查注册和收包</dd></dl></div></div><p class="figure-note">第二行展示的是文件存在性。即使这行成立，下一行仍有独立的前提。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>纸面推演：保留两份采集文件，让 host_tools.txt 包含一行 MISS perf。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　报告仍可能写 yes；清单会显示性能采样工具缺失。直接需要 perf 的测量不能凭该标记开跑。</p><p><strong>核对</strong>　交叉阅读脚本的两个 -f 判断与工具清单，再比较 Stage06 对目标构建目录的实际检查。</p></details></div>
+<p class="sources"><a href="../../../../netdev/stage00_bootstrap/scripts/discover_paths.sh">路径怎样被发现</a> · <a href="../../../../netdev/stage00_bootstrap/scripts/check_host_tools.sh">工具检查</a> · <a href="../../../../netdev/stage00_bootstrap/scripts/generate_stage00_report.sh">READY 判定的两个条件</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>内核模块与编译它的内核构建树紧密相关。先把目标架构、构建路径和工具可用性记录下来，后续的失败才有起点可查。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从 TARGET_ARCH 和 RUN_MODE 开始，确定这次准备检查宿主机还是其他目标。</li>
+<li>discover_paths.sh 把探测的路径写进 discovered_paths.env，留给后续脚本复用。</li>
+<li>check_host_tools.sh 检查本机命令，报告生成器再把两类结果汇总成一次准备状态。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>- STAGE00_READY: yes</code></pre><figcaption>这行状态来自前置检查，继续问模块是否能装入时，需要下一阶段的记录。</figcaption></figure><p class="cite"><a href="../../../../netdev/stage00_bootstrap/output/stage00_report.md">stage00_report.md</a> · 第 6–6 行</p></section>
+<section><h2>怎么验证</h2><p>打开 stage00_report.md，可以看到示例采用 host/host 并得到 STAGE00_READY=yes，再对照同目录的路径和工具清单。</p>
+<p class="boundary"><strong>证据范围</strong>　这个标记覆盖启动前检查。到了 Stage01，模块能否装入、网卡能否收发要各自取证。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../netdev/stage00_bootstrap/scripts/discover_paths.sh">路径怎样被发现</a><small>discover_paths.sh</small></li>
+<li><a href="../../../../netdev/stage00_bootstrap/scripts/check_host_tools.sh">工具检查</a><small>check_host_tools.sh</small></li>
+<li><a href="../../../../netdev/stage00_bootstrap/output/stage00_report.md">已存准备结果</a><small>stage00_report.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="stage01_netdev_skeleton.html">下一课 · 把一个接口注册给 Linux</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

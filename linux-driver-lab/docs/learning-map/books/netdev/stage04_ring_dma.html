@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>给设备交空缓冲，给协议栈交满缓冲 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">netdev/stage04_ring_dma</p><h1>给设备交空缓冲，给协议栈交满缓冲</h1><p class="dek">收完一帧以后，接收环上的槽为什么不能马上再用？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">已挂缓冲的 POSTED 槽</b>
+<span class="map-verb">写满并交给 CPU</span>
+<b class="map-node">DONE 槽</b>
+<span class="map-verb">poll 摘下旧缓冲</span>
+<b class="map-node">EMPTY 槽</b>
+<span class="map-verb">映射新缓冲</span>
+<b class="map-node">再次 POSTED</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>描述符里的长度、DMA 地址和 skb 的读位置各管什么？</h2>
+<p>描述符的 dma_addr 属于设备能使用的地址空间，rxd-&gt;skb-&gt;data 是 CPU 读取包字节的位置，data_len 才描述本次写入了多少字节。环回模型里，驱动用 min(发送长度, 缓冲容量) 决定拷贝量，再把 RX 槽改成 DONE。设备有地址可写，并不自动意味着整帧都放得下。</p><p>poll 取出槽信息并清除引用，解除对应 DMA 映射，再用 skb_put 设置有效长度、eth_type_trans 解析以太头。补位所分配的新缓冲可以完全不同，但复用同一个槽编号。这条链能同时解释两种问题：有槽但包过长会计入截断，没找到任何 POSTED 槽则走 rx_no_desc_drop。</p>
+<figure class="depth-figure"><figcaption>同一槽号里究竟存了什么</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 335" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一槽号里究竟存了什么</title><desc id="plate-desc">预投递，环描述符：记录 dma_addr、buf_len，包缓冲：新 skb 可写，CPU/设备视图：槽标记属于设备。模拟收帧，环描述符：data_len 取长度与容量的较小值，包缓冲：按 copy_len 搬入字节，CPU/设备视图：DONE 后转给 CPU。NAPI 取走，环描述符：清理旧槽的地址与引用，包缓冲：旧 skb 设置有效长度并上送，CPU/设备视图：映射解除后处理上层协议。补位，环描述符：相同编号登记新地址，包缓冲：新 skb 提供空容量，CPU/设备视图：重新 POSTED</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">环描述符</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">包缓冲</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">CPU/设备视图</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">预投递</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">记录 dma_addr、buf_len</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">新 skb 可写</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">槽标记属于设备</tspan></text><path d="M8 141 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">模拟收帧</tspan></text><rect x="164" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">data_len 取长度与容量的较</tspan><tspan x="179" dy="23">小值</tspan></text><rect x="427" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">按 copy_len 搬入字节</tspan></text><rect x="690" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v54" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">DONE 后转给 CPU</tspan></text><path d="M8 219 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">NAPI 取走</tspan></text><rect x="164" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">清理旧槽的地址与引用</tspan></text><rect x="427" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 208 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">旧 skb 设置有效长度并上送</tspan></text><rect x="690" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 208 v43" stroke="#825028" stroke-width="3"/><text x="705" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">映射解除后处理上层协议</tspan></text><circle cx="8" cy="287" r="5" fill="#17654e"/><text x="22" y="293" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">补位</tspan></text><rect x="164" y="268" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 275 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">相同编号登记新地址</tspan></text><rect x="427" y="268" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 275 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">新 skb 提供空容量</tspan></text><rect x="690" y="268" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 275 v43" stroke="#825028" stroke-width="3"/><text x="705" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">重新 POSTED</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>预投递</h4><dl><dt>环描述符</dt><dd>记录 dma_addr、buf_len</dd><dt>包缓冲</dt><dd>新 skb 可写</dd><dt>CPU/设备视图</dt><dd>槽标记属于设备</dd></dl></div><div class="lane-step"><h4>模拟收帧</h4><dl><dt>环描述符</dt><dd>data_len 取长度与容量的较小值</dd><dt>包缓冲</dt><dd>按 copy_len 搬入字节</dd><dt>CPU/设备视图</dt><dd>DONE 后转给 CPU</dd></dl></div><div class="lane-step"><h4>NAPI 取走</h4><dl><dt>环描述符</dt><dd>清理旧槽的地址与引用</dd><dt>包缓冲</dt><dd>旧 skb 设置有效长度并上送</dd><dt>CPU/设备视图</dt><dd>映射解除后处理上层协议</dd></dl></div><div class="lane-step"><h4>补位</h4><dl><dt>环描述符</dt><dd>相同编号登记新地址</dd><dt>包缓冲</dt><dd>新 skb 提供空容量</dd><dt>CPU/设备视图</dt><dd>重新 POSTED</dd></dl></div></div><p class="figure-note">第一列可能回到原槽号，后两列的缓冲实体和使用者已变化。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设 RX 缓冲容量小于输入帧，但仍足以容纳以太头，且还有 POSTED 槽。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　会进入 copy_len 小于原长的分支，截断计数增长；这与找不到可用描述符循不同分支。</p><p><strong>核对</strong>　在 stage04_start_xmit 中对照 stage04_count_rx_truncated 和 stage04_count_rx_no_desc 的条件，再查 poll 用的是 data_len 还是 buf_len。</p></details></div>
+<p class="sources"><a href="../../../../netdev/stage04_ring_dma/driver/netdev_stage04.c">收包、解映射与 refill</a> · <a href="../../../../netdev/stage04_ring_dma/docs/03_ACCEPTANCE.md">描述符与计数验收</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#dma">CPU 地址与设备地址</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>描述符保存缓冲位置、长度和归属。设备写入的是槽指向的缓冲；CPU 取走缓冲后，要再投递一个可写的缓冲，槽才能接下一帧。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>驱动给 RX 槽分配 skb 并建立 streaming DMA 映射，将可写槽标成 POSTED。</li>
+<li>软件后端把帧写进已投递缓冲，把槽改为 DONE；stage04_poll() 取下 skb、解除映射并交给协议栈。</li>
+<li>stage04_refill_rx_slot() 尝试补回新缓冲。分配或映射失败留下空位，以后整环无可写槽时会丢帧。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>static int stage04_refill_rx_slot(struct stage04_priv *priv, u16 idx)
+{
+    struct stage04_rx_desc *rxd = &amp;priv-&gt;rx_ring[idx];
+    struct sk_buff *skb;
+    dma_addr_t dma_addr;
+    unsigned long irq_flags;
+</code></pre><figcaption>函数接收槽位编号，新的接收缓冲要装回这一个位置。沿函数体追分配和 DMA 映射的失败路径。</figcaption></figure><p class="cite"><a href="../../../../netdev/stage04_ring_dma/driver/netdev_stage04.c">netdev_stage04.c</a> · 第 562–568 行</p></section>
+<section><h2>怎么验证</h2><p>先预测哪一个槽从 POSTED 转成 DONE，再对照 ring、rx_refill_fail、rx_no_desc_drop。另有一次排查记录通过比较 TX 字节 12–13 与 poll 读到的协议字段确认了 0x88b7。</p>
+<p class="boundary"><strong>证据范围</strong>　软件后端模拟设备写入；真实网卡的 DMA 和总线吞吐需要单独观测。协议字段核查与缓冲归属是两项不同的验证。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../netdev/stage04_ring_dma/driver/netdev_stage04.c">收包、解映射与 refill</a><small>netdev_stage04.c</small></li>
+<li><a href="../../../../netdev/stage04_ring_dma/docs/03_ACCEPTANCE.md">描述符与计数验收</a><small>03_ACCEPTANCE.md</small></li>
+<li><a href="../../../../netdev/stage04_ring_dma/records/rx-ethertype-debug-20260412.md">按原始字节排查协议字段</a><small>rx-ethertype-debug-20260412.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="stage03_napi_poll.html">上一课 · 让一轮 NAPI 处理一批帧</a></li><li><a href="stage05_virtio_param.html">下一课 · 把教学网卡映射到 virtio_net</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

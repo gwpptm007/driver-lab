@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>让使用者能判断一次设备命令是否失败 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day26</p><h1>让使用者能判断一次设备命令是否失败</h1><p class="dek">为什么设备工具同时提供 read、write 与 ioctl？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">工具子命令</b>
+<span class="map-verb">读写或查询</span>
+<b class="map-node">字符设备接口</b>
+<span class="map-verb">检查输入</span>
+<b class="map-node">状态值或明确错误</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>同一次失败为何在驱动、C 库和命令行上有三个不同的数？</h2>
+<p>用户工具将 trigger 参数编码为文本写进字符设备。驱动在 write 回调验证长度、内容和数值，检查通过才写设备触发寄存器。数值为 0 属于非法输入，会返回内核错误 -EINVAL，因而一次本应发送给设备的请求在软件入口就被拦住。</p><p>在用户态，系统调用失败表现为 write 返回 -1，并设置 errno；工具再把它翻译成写入失败类别的退出码。归档中 Invalid argument 和 rc=5 是同一失败在不同接口上的表示。排障时若把 5 当成内核 errno，就会去查错的分支。</p>
+<figure class="depth-figure"><figcaption>trigger 0 在三层看到的结果</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 268" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">trigger 0 在三层看到的结果</title><desc id="plate-desc">给出 0，驱动回调：解析得到数值 0，用户程序：发起 write，测试脚本：等待工具执行。驱动拒绝，驱动回调：返回 -EINVAL，用户程序：write 失败，errno 为 EINVAL，测试脚本：此时尚无成功触发。工具退出，驱动回调：未走合法设备写入，用户程序：打印 Invalid argument，测试脚本：取得 rc=5</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">驱动回调</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">用户程序</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">测试脚本</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">给出 0</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">解析得到数值 0</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">发起 write</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">等待工具执行</tspan></text><path d="M8 141 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">驱动拒绝</tspan></text><rect x="164" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">返回 -EINVAL</tspan></text><rect x="427" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">write 失败，errno 为</tspan><tspan x="442" dy="23">EINVAL</tspan></text><rect x="690" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v54" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">此时尚无成功触发</tspan></text><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">工具退出</tspan></text><rect x="164" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">未走合法设备写入</tspan></text><rect x="427" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 208 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">打印 Invalid argument</tspan></text><rect x="690" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 208 v43" stroke="#825028" stroke-width="3"/><text x="705" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">取得 rc=5</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>给出 0</h4><dl><dt>驱动回调</dt><dd>解析得到数值 0</dd><dt>用户程序</dt><dd>发起 write</dd><dt>测试脚本</dt><dd>等待工具执行</dd></dl></div><div class="lane-step"><h4>驱动拒绝</h4><dl><dt>驱动回调</dt><dd>返回 -EINVAL</dd><dt>用户程序</dt><dd>write 失败，errno 为 EINVAL</dd><dt>测试脚本</dt><dd>此时尚无成功触发</dd></dl></div><div class="lane-step"><h4>工具退出</h4><dl><dt>驱动回调</dt><dd>未走合法设备写入</dd><dt>用户程序</dt><dd>打印 Invalid argument</dd><dt>测试脚本</dt><dd>取得 rc=5</dd></dl></div></div><p class="figure-note">跨层的数值无需相同。关键在于核对哪一层将输入拒绝，以及是否已经向设备产生副作用。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>比较 0x1 和 0 两次独立输入，各记录命令退出码、错误文本和计数前后值。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　合法输入可以触发中断；非法输入在寄存器写入前被拒，不应因该次提交增加设备计数。</p><p><strong>核对</strong>　对照工具的写失败分支与驱动的零值判断，并阅读 invalid-trigger-zero.txt 的两个输出字段。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day26/driver/day26_edu_tool.c">输入检查与设备触发顺序</a> · <a href="../../../../foundation/day26/tools/day26_edu_tool.c">errno 与工具退出码</a> · <a href="../../../../foundation/day26/records/day26-local-001/invalid-trigger-zero.txt">零值负例的实际结果</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#entry">VFS 与对象寿命</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>文本读写适合查看当前状态与简单触发，ioctl 可传递结构化查询和统计重置。错误值与用户工具的退出状态也是接口的一部分。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>用 info 与 read-state 对照结构化查询和面向人的状态文本。</li>
+<li>用 trigger 提交有效值，随后读取 count、status，观察 IRQ 增量。</li>
+<li>再提交 trigger 0，沿驱动检查和用户工具的报错处理查看失败如何向上传递。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>- /proc/interrupts entry exists: yes
+- /proc/interrupts count grows: yes
+- invalid trigger error clear: yes
+- guest flow complete: yes</code></pre><figcaption>触发成功与错误参数被清楚拒绝都有独立检查项，才能判断用户工具能否向使用者解释失败。</figcaption></figure><p class="cite"><a href="../../../../foundation/day26/records/day26-local-001/run-summary.md">run-summary.md</a> · 第 8–11 行</p></section>
+<section><h2>怎么验证</h2><p>归档中正向查询、计数增长以及 invalid trigger error clear 均为 yes；负向输入也有明确的可核对结果。</p>
+<p class="boundary"><strong>证据范围</strong>　只检查工具能启动会漏掉参数边界；具有明确错误信息的失败与设备静默无响应应分别记录。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day26/driver/day26_edu_tool.c">驱动接口与输入检查</a><small>day26_edu_tool.c</small></li>
+<li><a href="../../../../foundation/day26/tools/day26_edu_tool.c">命令与报错</a><small>day26_edu_tool.c</small></li>
+<li><a href="../../../../foundation/day26/records/day26-local-001/run-summary.md">正负样本</a><small>run-summary.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day25.html">上一课 · 让 EDU 设备真的发一次 MSI</a></li><li><a href="day27.html">下一课 · 200 次装卸怎样检查资源生命周期</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从 PCI 枚举确认设备存在 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day22</p><h1>从 PCI 枚举确认设备存在</h1><p class="dek">QEMU 命令里加了设备，guest 的 PCI 总线真的发现它了吗？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">QEMU ivshmem</b>
+<span class="map-verb">由 guest 枚举</span>
+<b class="map-node">PCI 配置空间</b>
+<span class="map-verb">读取设备 ID</span>
+<b class="map-node">lspci 串口记录</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>PCI 设备身份、地址和绑定状态分别从哪里读？</h2>
+<p>PCI 核心枚举总线时读取配置空间，发现一项功能并创建对应设备对象。vendor/device ID 描述类型，BDF 描述本次拓扑中总线、设备、功能的位置。同一型号的两个设备可以同时出现，所以驱动演示中应把 ID 与本次 BDF 一起记录。</p><p>sysfs 与 lspci 都能呈现内核已经发现的信息，枚举不要求 Day23 的教学驱动先运行。本次原始串口显示 00:02.0 与 1af4:1110，旧摘要却写未发现。回到串口的 lspci 区间，可以区分采集解析漏项与设备确实不可见。DPDK 虽使用用户态 PMD，其 PCI 设备身份也可用同一个 BDF 追踪。</p>
+<figure class="depth-figure"><figcaption>沿同一功能交叉定位</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">沿同一功能交叉定位</title><desc id="plate-desc">枚举，PCI 配置身份：读取厂商与设备 ID，Linux 设备视图：建立可按 BDF 定位的对象，观测层：内核 PCI 日志。列举，PCI 配置身份：本轮 1af4:1110，Linux 设备视图：位置 00:02.0，观测层：lspci 与 sysfs。归档，PCI 配置身份：保留原始标识，Linux 设备视图：记录同一设备对象，观测层：原始串口优先于失配的摘要</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">PCI 配置身份</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">Linux 设备视图</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">观测层</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">枚举</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">读取厂商与设备 ID</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">建立可按 BDF 定位的对象</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">内核 PCI 日志</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">列举</tspan></text><rect x="164" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">本轮 1af4:1110</tspan></text><rect x="427" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">位置 00:02.0</tspan></text><rect x="690" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v43" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">lspci 与 sysfs</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">归档</tspan></text><rect x="164" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">保留原始标识</tspan></text><rect x="427" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 197 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">记录同一设备对象</tspan></text><rect x="690" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 197 v43" stroke="#825028" stroke-width="3"/><text x="705" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">原始串口优先于失配的摘要</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>枚举</h4><dl><dt>PCI 配置身份</dt><dd>读取厂商与设备 ID</dd><dt>Linux 设备视图</dt><dd>建立可按 BDF 定位的对象</dd><dt>观测层</dt><dd>内核 PCI 日志</dd></dl></div><div class="lane-step"><h4>列举</h4><dl><dt>PCI 配置身份</dt><dd>本轮 1af4:1110</dd><dt>Linux 设备视图</dt><dd>位置 00:02.0</dd><dt>观测层</dt><dd>lspci 与 sysfs</dd></dl></div><div class="lane-step"><h4>归档</h4><dl><dt>PCI 配置身份</dt><dd>保留原始标识</dd><dt>Linux 设备视图</dt><dd>记录同一设备对象</dd><dt>观测层</dt><dd>原始串口优先于失配的摘要</dd></dl></div></div><p class="figure-note">BDF 回答在哪里，ID 回答是哪一类，后续驱动绑定记录才能回答谁正在管理。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>设想为 QEMU 新增另一块同型号装置。将“按 ID 统计数量”和“按 BDF 查一项”的查询分别写出。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　若两块均被枚举，ID 可相同，BDF 必须区分；仅用 ID 匹配一段字符串不能证明当前查到哪一块。</p><p><strong>核对</strong>　用原始串口与 sysfs 记录演练这种核对，再与 run-summary 中的误判对比。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day22/records/day22-local-001/serial.log">原始枚举输出</a> · <a href="../../../../foundation/day22/records/day22-local-001/run-summary.md">旧提取摘要</a> · <a href="../../../../foundation/day22/tools/pci_sysfs_dump.c">sysfs 检查工具</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#binding">从总线匹配、probe 到 BAR 映射</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>PCI 总线枚举配置空间，得到总线地址与厂商、设备 ID。驱动可以尚未绑定，此时已经能确认 guest 识别了哪个设备。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>查看 QEMU 配置中的 ivshmem-plain 与共享内存后端。</li>
+<li>从 guest 串口输出找 PCI 枚举和 lspci 项，关注 1af4:1110 的 BDF。</li>
+<li>将原始串口输出与提取后的摘要对照，确认缺的是设备还是提取证据的一步。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>===DAY22:LSPCI_NN:BEGIN===
+00:00.0 Class [0600]: Device [1b36:0008]
+00:01.0 Class [0200]: Device [1af4:1000]
+00:02.0 Class [0500]: Device [1af4:1110] (rev 01)
+===DAY22:LSPCI_NN:END===</code></pre><figcaption>在 lspci 输出的起止标记之间直接查到 00:02.0 和 1af4:1110，可用于复核提取摘要的判断。</figcaption></figure><p class="cite"><a href="../../../../foundation/day22/records/day22-local-001/serial.log">serial.log</a> · 第 193–197 行</p></section>
+<section><h2>怎么验证</h2><p>原始 serial.log 同时有内核枚举行和 lspci 的 1af4:1110，位置为 00:02.0；旧 run-summary 却写未发现。</p>
+<p class="boundary"><strong>证据范围</strong>　本轮设备可见性以原始输出为据。下一日才用对应 PCI 驱动证明设备完成绑定。</p><div class="evidence"><h3>先预测，再核对</h3><p>day22-local-001 的摘要写“未发现 1af4:1110”，原始串口却连续两次出现 00:02.0 Class [0500]: Device [1af4:1110]。你会先修设备配置，还是先查归档环节？</p><details><summary>展开推演</summary><p>先查摘要如何抽取 lspci 输出。内核在同一串口也记录 pci 0000:00:02.0: [1af4:1110]，两种观察一致，足以确认本轮 guest 已枚举该设备。要证明驱动接管了设备，还须找到对应 probe 或绑定信息。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day22/records/day22-local-001/serial.log">原始枚举输出</a><small>serial.log</small></li>
+<li><a href="../../../../foundation/day22/records/day22-local-001/run-summary.md">旧提取摘要</a><small>run-summary.md</small></li>
+<li><a href="../../../../foundation/day22/tools/pci_sysfs_dump.c">sysfs 检查工具</a><small>pci_sysfs_dump.c</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day21.html">上一课 · 把实验链压缩成可以复核的提交</a></li><li><a href="day23.html">下一课 · 把枚举到的 PCI 设备接进驱动</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

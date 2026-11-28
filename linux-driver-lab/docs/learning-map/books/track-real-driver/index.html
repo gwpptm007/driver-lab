@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>真实网卡驱动 · 从源码到观测 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">linux-driver-lab / track-real-driver</p><h1>真实网卡驱动 · 从源码到观测</h1><p class="dek">教学网卡里的 poll，在真实 virtio_net 中对应哪一段？</p></div><section><h2>这一册怎样读</h2><p>先从真实源码找队列回调、poll 与回填，再按同一接口和窗口看计数。最后跟踪小补丁如何暴露新的统计项，并对照 e1000e 的描述符与设备边界。</p><ol class="road" aria-label="本册学习路线"><li><a href="lab-virtio-net-source-dive.html">定位接收入口</a></li><li><a href="lab-virtio-net-runtime-observe.html">采集接口基线</a></li><li><a href="lab-virtio-net-ethtool-stats-mini-patch.html">增加可读统计</a></li><li><a href="project-virtio-net-patch-and-trace.html">核对改动和轨迹</a></li></ol><p class="prose">接口收包增量能证明驱动记到有包。要知道一次 poll 平均处理几帧，还需要相同接收队列的轮询次数。先确定分母的计数点，再去 ethtool 找它。</p></section>
+<section id="volume-principle"><h2>源码里有 poll_count，如何把它和正在运行的那张接口对应起来？</h2><p>先把源码函数、补丁版本、实际驱动和测试接口写在一行，再开始解释数值。源码里 virtnet_poll 的计数点能说明字段应该统计什么，但读到哪个接口的数据，取决于运行时绑定的驱动和实际加载的版本。ethtool 报 No such device 时，不能把空输出当作计数为零。</p><ol class="road"><li><a href="lab-virtio-net-source-dive.html">定位真实 virtio_net 的轮询入口</a></li><li><a href="project-virtio-net-patch-and-trace.html">核对补丁与 ethtool 的原始输出</a></li><li><a href="lab-e1000e-source-compare.html">检查源码对象与运行驱动身份</a></li></ol><p class="read-across">接口由 e1000 驱动与走读 e1000e 源码可以同时成立。它们分别是运行身份和源码研究对象，比较时保留各自的标签。</p></section><section><h2>子项目阅读顺序</h2><ul class="group-list">
+<li><div><a href="lab-virtio-net-source-dive.html">沿一条 RX 路径读真实 virtio_net</a><span class="unit-name">lab-virtio-net-source-dive</span></div><span class="sub">从几千行真实驱动源码入手，怎样跟住一块接收缓冲？</span></li>
+<li><div><a href="lab-virtio-net-runtime-observe.html">用空闲基线解释 ping 期间的接口计数</a><span class="unit-name">lab-virtio-net-runtime-observe</span></div><span class="sub">只发了 20 次 ping，为什么接口收包数字会多出 21？</span></li>
+<li><div><a href="lab-virtio-net-queue-poll-observe.html">在一个窗口内数清回调、轮询和包</a><span class="unit-name">lab-virtio-net-queue-poll-observe</span></div><span class="sub">接口多收了 20 帧，能推出 NAPI 被调度了 20 次吗？</span></li>
+<li><div><a href="lab-virtio-net-ethtool-stats-mini-patch.html">为真实驱动设计一个可验证的统计项</a><span class="unit-name">lab-virtio-net-ethtool-stats-mini-patch</span></div><span class="sub">增加一行 ethtool 字段，如何证明它数的是想数的事件？</span></li>
+<li><div><a href="project-virtio-net-patch-and-trace.html">将每队列的 poll 次数导出给 ethtool</a><span class="unit-name">project-virtio-net-patch-and-trace</span></div><span class="sub">怎样把“我猜它在轮询”变成可在运行中读取的数字？</span></li>
+<li><div><a href="lab-e1000e-source-compare.html">从共享 virtqueue 切到 PCI 网卡描述符</a><span class="unit-name">lab-e1000e-source-compare</span></div><span class="sub">看到 e1000e_poll，能否直接拿本机接口流量验证它？</span></li></ul></section><section><h2>本目录的配套材料</h2><ul class="support"><li><a href="../../../../track-real-driver/README.md">本目录原始导读</a></li><li><a href="../../../../track-real-driver/docs/fundamentals/README.md">专题知识底座与原理图</a></li><li><a href="../../../../track-real-driver/tests/TEST_FLOW.md">测试流程与验收项</a></li></ul></section><section><h2>接着可以读</h2><ul class="related"><li><a href="../netdev/index.html">网络驱动 · 从 skb 到 XDP</a></li><li><a href="../track-virtual-net/index.html">虚拟网络 · 跟一帧穿过 guest 与 host</a></li><li><a href="../track-ebpf-observability/index.html">eBPF · 在正确的地方计数</a></li><li><a href="../../index.html#real-driver">回到连续图解</a></li></ul></section>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

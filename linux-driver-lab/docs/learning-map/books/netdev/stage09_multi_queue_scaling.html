@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>用一条帧流追出队列号 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">netdev/stage09_multi_queue_scaling</p><h1>用一条帧流追出队列号</h1><p class="dek">增加了队列，怎样知道流量真的用了不止一条？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">skb 哈希或轮转值</b>
+<span class="map-verb">选择</span>
+<b class="map-node">TX 队列号</b>
+<span class="map-verb">交给对应 worker</span>
+<b class="map-node">本队列收发环</b>
+<span class="map-verb">由本队列 NAPI 消费</span>
+<b class="map-node">队列级计数</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>软件选队列时，有哈希和无哈希的帧为什么会呈现不同分布？</h2>
+<p>内核调用 ndo_select_queue 选择发送队列。Stage09 先取 skb_get_hash 的结果；非零时用 reciprocal_scale 将哈希映射到队列编号范围，等价于按范围缩放，不能把它写成简单的 hash % 队列数。哈希为零时才使用递增的 rr_counter 取模，给无哈希数据提供另一种分发办法。</p><p>每个队列各有自己的描述符、提交与完成进度和 NAPI 状态，因此分到不同队列才有机会独立消化积压。DPDK 中的硬件 RSS 通常在接收侧决定流落入哪个 RX 队列，本课则从 Linux 的 TX 队列选择入手。两者都能看到多队列计数，选择者与发生方向却不同。</p>
+<figure class="depth-figure"><figcaption>同一份输入经两种选队列逻辑</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一份输入经两种选队列逻辑</title><desc id="plate-desc">选择器输入，有非零 skb 哈希：取本帧 hash 与 num_queues，哈希为零的回退路径：读取并递增 rr_counter。计算队列号，有非零 skb 哈希：reciprocal_scale 缩放到有效范围，哈希为零的回退路径：递增值按队列数取模。后续观察，有非零 skb 哈希：固定哈希和队列数会得到固定队列，哈希为零的回退路径：连续命中回退分支时轮换队列</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">有非零 skb 哈希</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">哈希为零的回退路径</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">选择器输入</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">取本帧 hash 与 num_queues</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">读取并递增 rr_counter</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">计算队列号</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">reciprocal_scale 缩放到有效范围</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">递增值按队列数取模</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">后续观察</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">固定哈希和队列数会得到固定队列</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">连续命中回退分支时轮换队列</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>选择器输入</h4><dl><dt>有非零 skb 哈希</dt><dd>取本帧 hash 与 num_queues</dd><dt>哈希为零的回退路径</dt><dd>读取并递增 rr_counter</dd></dl></div><div class="lane-step"><h4>计算队列号</h4><dl><dt>有非零 skb 哈希</dt><dd>reciprocal_scale 缩放到有效范围</dd><dt>哈希为零的回退路径</dt><dd>递增值按队列数取模</dd></dl></div><div class="lane-step"><h4>后续观察</h4><dl><dt>有非零 skb 哈希</dt><dd>固定哈希和队列数会得到固定队列</dd><dt>哈希为零的回退路径</dt><dd>连续命中回退分支时轮换队列</dd></dl></div></div><p class="figure-note">区别发生在第一行。看到两条队列都有包还不足以判定实际命中了哪条分支。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>固定队列数，推演多帧持有同一个非零 hash，再对照连续若干次 hash=0 的调用。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　前一组可集中到一条队列；后一组在没有其他并发调用干扰时依轮换分散。计数能显示分布，但不能反推出每帧的哈希。</p><p><strong>核对</strong>　读 stage09_select_queue 的实际表达式，对比发包前后的每队列 tx_submit 增量，把它与硬件 RSS 的 RX 队列记录分开。</p></details></div>
+<p class="sources"><a href="../../../../netdev/stage09_multi_queue_scaling/driver/netdev_stage09.c">队列选择与发送入口</a> · <a href="../../../../netdev/stage09_multi_queue_scaling/records/20260419-163054-stage09-smoke/queue_dist_check.txt">活动队列检查</a> · <a href="../../../../netdev/stage09_multi_queue_scaling/records/20260419-163054-stage09-smoke/debugfs_queues_after.txt">每队列的状态</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#receive">通知、NAPI 与 socket</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>每条队列有自己的工作与轮询状态。分发策略决定一个 skb 被交给谁，只有读取队列级计数才能发现一条忙、其他空闲的情况。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>stage09_select_queue() 取得 skb_get_hash() 的结果，有哈希时用 reciprocal_scale 映射到队列，无哈希时用轮转计数选队列。</li>
+<li>ndo_start_xmit 根据 skb 的队列映射提交给对应发送环，由该队列的后端处理并调度本队列的 NAPI。</li>
+<li>读取每队列的 tx_submit、完成计数和时间线，观察分发与回收是否都发生。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>Active queues with tx_submit&gt;0: 2
+PASS: multi-queue distribution verified (2 queues)</code></pre><figcaption>轮询多个队列和多个队列确实有流量是两件事，这里数的是发生过提交的队列。</figcaption></figure><p class="cite"><a href="../../../../netdev/stage09_multi_queue_scaling/records/20260419-163054-stage09-smoke/queue_dist_check.txt">queue_dist_check.txt</a> · 第 1–2 行</p></section>
+<section><h2>怎么验证</h2><p>仓库 queue_dist_check 的一次输出显示有两条队列的 tx_submit 大于零。它给出了参与队列数；要比较负载，还要读两条队列各自的增量。</p>
+<p class="boundary"><strong>证据范围</strong>　这是软件发送队列选择策略。硬件 RSS 的哈希键、重定向表与实卡 RX 分布另有验证条件。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../netdev/stage09_multi_queue_scaling/driver/netdev_stage09.c">队列选择与发送入口</a><small>netdev_stage09.c</small></li>
+<li><a href="../../../../netdev/stage09_multi_queue_scaling/records/20260419-163054-stage09-smoke/queue_dist_check.txt">活动队列检查</a><small>queue_dist_check.txt</small></li>
+<li><a href="../../../../netdev/stage09_multi_queue_scaling/records/20260419-163054-stage09-smoke/debugfs_queues_after.txt">每队列的状态</a><small>debugfs_queues_after.txt</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="stage08_async_backend_transport.html">上一课 · 敲门以后，让另一个执行者处理队列</a></li><li><a href="stage10_msix_per_queue_irq.html">下一课 · 把中断向量对回队列</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

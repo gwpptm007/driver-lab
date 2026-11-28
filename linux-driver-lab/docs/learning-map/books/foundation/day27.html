@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>200 次装卸怎样检查资源生命周期 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day27</p><h1>200 次装卸怎样检查资源生命周期</h1><p class="dek">驱动第一次工作正常，第二百次是否仍能申请中断、再完整卸载？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">一次模块加载</b>
+<span class="map-verb">进入 probe</span>
+<b class="map-node">可触发 IRQ 的设备</b>
+<span class="map-verb">卸载后重来</span>
+<b class="map-node">200 轮循环记录</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>做 200 次装卸，和加载一次连续触发 200 次，有什么实质差异？</h2>
+<p>连续触发复用同一批设备资源，主要检验处理中断的常规路径。Day27 每一轮从 insmod 开始，经节点、info、trigger、count 到 rmmod，迫使驱动重复走资源建立与撤销。资源如果只在首次加载时正确初始化，这两种测试的暴露机会会明显不同。</p><p>设备在 PCI 总线上的身份可以贯穿各轮，当前模块的向量、处理函数与私有状态却会随实例撤销、重建。跨轮统计应来自 guest 脚本自己的 pass/fail 总账。直接看最后一次设备状态，无法推断前 199 次是否逐轮验收成功。</p>
+<figure class="depth-figure"><figcaption>区分整个启动会话和单次绑定的寿命</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 268" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">区分整个启动会话和单次绑定的寿命</title><desc id="plate-desc">第 i 轮加载，guest 总账：保留此前 pass/fail，驱动实例：建立新的私有状态与 IRQ，每轮检查：info 可查询。本轮触发，guest 总账：尚未结算，驱动实例：处理并记录本次事件，每轮检查：工具检查 trigger 与 count。卸载与下一轮，guest 总账：成功后累计，进入 i+1，驱动实例：上一实例资源退回，每轮检查：再次建节点并测试</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">guest 总账</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">驱动实例</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">每轮检查</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">第 i 轮加载</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">保留此前 pass/fail</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">建立新的私有状态与 IRQ</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">info 可查询</tspan></text><path d="M8 141 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">本轮触发</tspan></text><rect x="164" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">尚未结算</tspan></text><rect x="427" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">处理并记录本次事件</tspan></text><rect x="690" y="123" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v54" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">工具检查 trigger 与</tspan><tspan x="705" dy="23">count</tspan></text><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">卸载与下一轮</tspan></text><rect x="164" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">成功后累计，进入 i+1</tspan></text><rect x="427" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 208 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">上一实例资源退回</tspan></text><rect x="690" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 208 v43" stroke="#825028" stroke-width="3"/><text x="705" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">再次建节点并测试</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>第 i 轮加载</h4><dl><dt>guest 总账</dt><dd>保留此前 pass/fail</dd><dt>驱动实例</dt><dd>建立新的私有状态与 IRQ</dd><dt>每轮检查</dt><dd>info 可查询</dd></dl></div><div class="lane-step"><h4>本轮触发</h4><dl><dt>guest 总账</dt><dd>尚未结算</dd><dt>驱动实例</dt><dd>处理并记录本次事件</dd><dt>每轮检查</dt><dd>工具检查 trigger 与 count</dd></dl></div><div class="lane-step"><h4>卸载与下一轮</h4><dl><dt>guest 总账</dt><dd>成功后累计，进入 i+1</dd><dt>驱动实例</dt><dd>上一实例资源退回</dd><dt>每轮检查</dt><dd>再次建节点并测试</dd></dl></div></div><p class="figure-note">只有把功能检查嵌在每一轮内部，完整的 200/200 才区别于单纯重复装卸命令。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>设计对照：方案一在一个设备实例内触发 200 次，方案二采用本日的 200 轮装卸。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　两者都可能收到 200 次事件；第二种另覆盖中断资源与字符设备重复申请/撤销的路径。</p><p><strong>核对</strong>　沿 guest/init.day27 标出每轮门槛，再检查 loop-summary.txt 的 200、200、0 和同窗内核异常检查。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day27/guest/init.day27">每一轮实际执行的步骤</a> · <a href="../../../../foundation/day27/driver/day27_edu_loop.c">设备的生命周期管理</a> · <a href="../../../../foundation/day27/records/day27-local-001/loop-summary.txt">200 轮结果</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#lifetime">停止访问与安全回收</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>反复 probe 和 remove 会重复申请同一套资源。每轮夹一次最小中断测试，可以同时检查当前可用性与下一次加载所需的清理。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>按 guest 流程加载驱动，记录 probe，并触发一次 EDU IRQ。</li>
+<li>检查 IRQ 是否增长再卸载，观察 remove 释放先前持有的资源。</li>
+<li>循环后对照成功次数、失败次数与内核日志，找不对称或残留。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>loop_count=200
+pass=200
+fail=0</code></pre><figcaption>这里给出了分母、成功数、失败数，200 次装卸的结论可直接复核。</figcaption></figure><p class="cite"><a href="../../../../foundation/day27/records/day27-local-001/loop-summary.txt">loop-summary.txt</a> · 第 1–3 行</p></section>
+<section><h2>怎么验证</h2><p>loop-summary.txt 保存 loop_count=200、pass=200、fail=0，运行摘要还记录本轮未发现 oops、hung 或 panic。</p>
+<p class="boundary"><strong>证据范围</strong>　200 轮是明确的测试窗口；它无法覆盖所有时序、硬件和系统负载，也不单独证明不存在细小泄漏。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day27/driver/day27_edu_loop.c">装载与卸载路径</a><small>day27_edu_loop.c</small></li>
+<li><a href="../../../../foundation/day27/records/day27-local-001/loop-summary.txt">200 轮实际结果</a><small>loop-summary.txt</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day26.html">上一课 · 让使用者能判断一次设备命令是否失败</a></li><li><a href="day28.html">下一课 · 把 PCI 基础链的结论指回原始证据</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

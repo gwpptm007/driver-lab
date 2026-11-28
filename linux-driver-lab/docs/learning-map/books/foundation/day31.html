@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>给 ioctl、mmap 和 DMA 各量一把尺 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day31</p><h1>给 ioctl、mmap 和 DMA 各量一把尺</h1><p class="dek">同样写“每次操作耗时”，三条路径测量的是同一件事吗？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">三种 bench 模式</b>
+<span class="map-verb">预热后计时</span>
+<b class="map-node">每次操作的耗时</b>
+<span class="map-verb">按模式统计</span>
+<b class="map-node">平均值与 P99</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>为什么某组吞吐写 0，却有 200 次操作成功？</h2>
+<p>工具把控制调用、用户映射访问、EDU DMA 分作三种 workload。bench-ioctl 将 payload 参数设置为 0，衡量命令路径时间。按成功操作数乘以 payload 再除以总时间计算比特率时，即使 200 次操作都成功，字节维度的吞吐也自然为 0。</p><p>再看计时边界：单次延迟在每次计时区间内采样，warmup 的数据不进入分位数；wall 总时间的开始点在整个循环之前，包含预热及其他循环开销。因而不能用 iterations × avg_us 假装重建 wall_total_us。目标是看清程序真正计了什么，而非找一个听起来最大的速度。</p>
+<figure class="depth-figure"><figcaption>把同一测试的两个计时窗口画在一起</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 268" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">把同一测试的两个计时窗口画在一起</title><desc id="plate-desc">预热 20 次，单次样本集合：不纳入分位数，整轮墙钟：已经开始计时，数据量分子：不计正式成功数。正式 200 次，单次样本集合：记录每次耗时并求分位数，整轮墙钟：持续计时，数据量分子：成功数 × payload。结束汇总，单次样本集合：给出 avg、p50、p99，整轮墙钟：给出 wall_total_us，数据量分子：ioctl payload=0，故 Mbps=0</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">单次样本集合</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">整轮墙钟</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">数据量分子</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">预热 20 次</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">不纳入分位数</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">已经开始计时</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">不计正式成功数</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">正式 200 次</tspan></text><rect x="164" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">记录每次耗时并求分位数</tspan></text><rect x="427" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">持续计时</tspan></text><rect x="690" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v43" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">成功数 × payload</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">结束汇总</tspan></text><rect x="164" y="190" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">给出 avg、p50、p99</tspan></text><rect x="427" y="190" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 197 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">给出 wall_total_us</tspan></text><rect x="690" y="190" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 197 v54" stroke="#825028" stroke-width="3"/><text x="705" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">ioctl payload=0，故</tspan><tspan x="705" dy="23">Mbps=0</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>预热 20 次</h4><dl><dt>单次样本集合</dt><dd>不纳入分位数</dd><dt>整轮墙钟</dt><dd>已经开始计时</dd><dt>数据量分子</dt><dd>不计正式成功数</dd></dl></div><div class="lane-step"><h4>正式 200 次</h4><dl><dt>单次样本集合</dt><dd>记录每次耗时并求分位数</dd><dt>整轮墙钟</dt><dd>持续计时</dd><dt>数据量分子</dt><dd>成功数 × payload</dd></dl></div><div class="lane-step"><h4>结束汇总</h4><dl><dt>单次样本集合</dt><dd>给出 avg、p50、p99</dd><dt>整轮墙钟</dt><dd>给出 wall_total_us</dd><dt>数据量分子</dt><dd>ioctl payload=0，故 Mbps=0</dd></dl></div></div><p class="figure-note">不同分母允许结果都正确，但它们回答的不是同一个性能问题。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>设想增加预热次数而保持正式 200 次与每次处理时间不变。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　正式平均延迟可以保持近似，而包含预热的墙钟时间会增长；按墙钟计算的吞吐可能降低。</p><p><strong>核对</strong>　对照工具的两个 mono_ns 位置、i &gt;= warmup 条件和 throughput_mbps 公式，再看三种原始记录的 payload。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day31/tools/day31_edu_bench_tool.c">三种计时边界</a> · <a href="../../../../foundation/day31/records/day31-local-001/bench-ioctl.txt">控制路径样本</a> · <a href="../../../../foundation/day31/records/day31-local-001/bench-mmap.txt">内存访问样本</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>成本来自系统调用、CPU 访问内存或设备搬运。先写清每次操作做了什么、搬了几字节，再计算平均延迟、分位数、吞吐和 CPU 占用。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从 bench 工具区分 ioctl 控制路径、mmap 内存访问与实际 DMA 往返。</li>
+<li>对照每组的 payload_bytes、warmup 和 iterations，剔除预热后再比较。</li>
+<li>分别查看 bench-ioctl、bench-mmap、bench-dma 的单项日志，核对 success_ops 和失败数。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>wall_total_us=3731.30
+avg_us=15.942
+p50_us=14.384
+p95_us=16.480
+p99_us=23.616</code></pre><figcaption>同一组 ioctl 记录给出平均值和 P99，后者描述较慢操作，回答的问题与整体平均不同。</figcaption></figure><p class="cite"><a href="../../../../foundation/day31/records/day31-local-001/bench-ioctl.txt">bench-ioctl.txt</a> · 第 8–12 行</p></section>
+<section><h2>怎么验证</h2><p>现存单项记录以 200 次迭代、20 次预热运行，ioctl 的 payload 为 0，另两组示例为 256 字节；读延迟时把条件一起写出。</p>
+<p class="boundary"><strong>证据范围</strong>　本轮 bench-all 文件注明默认跳过。小样本和虚拟设备的绝对性能不能代替物理网卡或不同工作负载的测量。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day31/tools/day31_edu_bench_tool.c">三种计时边界</a><small>day31_edu_bench_tool.c</small></li>
+<li><a href="../../../../foundation/day31/records/day31-local-001/bench-ioctl.txt">控制路径样本</a><small>bench-ioctl.txt</small></li>
+<li><a href="../../../../foundation/day31/records/day31-local-001/bench-mmap.txt">内存访问样本</a><small>bench-mmap.txt</small></li>
+<li><a href="../../../../foundation/day31/records/day31-local-001/bench-dma.txt">设备搬运样本</a><small>bench-dma.txt</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day30.html">上一课 · 用户空间能否直接看见 DMA 结果</a></li><li><a href="day32.html">下一课 · 把建立映射的开销移出热循环</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

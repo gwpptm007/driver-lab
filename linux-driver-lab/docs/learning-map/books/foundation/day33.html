@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>沿一次 DMA 找到实际被采到的函数 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day33</p><h1>沿一次 DMA 找到实际被采到的函数</h1><p class="dek">列了四个候选函数，这份 trace 究竟记录到哪几个？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">固定 DMA 负载</b>
+<span class="map-verb">开启采集窗口</span>
+<b class="map-node">function_graph 记录</b>
+<span class="map-verb">逐个搜索</span>
+<b class="map-node">实际出现的函数</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>跟踪少了两个函数名，为何仍可证明 DMA 内容校验通过？</h2>
+<p>功能验证和动态跟踪取证走不同路径。用户工具检查映射、模式与目标数据，给出 verify_ok、mismatch_index、irq_delta；function_graph 按设置在特定窗口采集内核调用。前者证明输入得到期待结果，后者回答系统内部哪些调用在此轮被观测到。</p><p>当前 trace-window 的前段明确记录 len=64、seed=0x55、verify_ok=1、irq_delta=2。摘要还发现 day33_ioctl 和 IRQ handler，却未命中另外两个预期符号。滤点不存在、窗口边界和可跟踪性都值得核对；单凭符号缺席不能裁定是哪一种原因。</p>
+<figure class="depth-figure"><figcaption>把同一次操作放到两个取证通道</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 290" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">把同一次操作放到两个取证通道</title><desc id="plate-desc">准备，功能与数据通道：设置长度与种子，函数跟踪通道：选择 function_graph 与目标，可下的判断：确定观测条件。执行与核验，功能与数据通道：目标内容匹配、两次通知，函数跟踪通道：看到 ioctl 与 IRQ handler，可下的判断：有功能结果及部分调用证据。解释缺口，功能与数据通道：没有内容错误，函数跟踪通道：未见 do_run_dma、wait_dma_idle，可下的判断：还不能补全那两段轨迹</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">功能与数据通道</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">函数跟踪通道</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">可下的判断</tspan></text><path d="M8 74 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">准备</tspan></text><rect x="164" y="56" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">设置长度与种子</tspan></text><rect x="427" y="56" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">选择 function_graph 与</tspan><tspan x="442" dy="23">目标</tspan></text><rect x="690" y="56" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v54" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">确定观测条件</tspan></text><path d="M8 152 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="153" r="5" fill="#17654e"/><text x="22" y="159" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">执行与核验</tspan></text><rect x="164" y="134" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 141 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="160" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">目标内容匹配、两次通知</tspan></text><rect x="427" y="134" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 141 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="160" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">看到 ioctl 与 IRQ</tspan><tspan x="442" dy="23">handler</tspan></text><rect x="690" y="134" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 141 v54" stroke="#825028" stroke-width="3"/><text x="705" y="160" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">有功能结果及部分调用证据</tspan></text><circle cx="8" cy="231" r="5" fill="#17654e"/><text x="22" y="237" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">解释缺口</tspan></text><rect x="164" y="212" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 219 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="238" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">没有内容错误</tspan></text><rect x="427" y="212" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 219 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="238" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">未见 do_run_dma、</tspan><tspan x="442" dy="23">wait_dma_idle</tspan></text><rect x="690" y="212" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 219 v54" stroke="#825028" stroke-width="3"/><text x="705" y="238" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">还不能补全那两段轨迹</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>准备</h4><dl><dt>功能与数据通道</dt><dd>设置长度与种子</dd><dt>函数跟踪通道</dt><dd>选择 function_graph 与目标</dd><dt>可下的判断</dt><dd>确定观测条件</dd></dl></div><div class="lane-step"><h4>执行与核验</h4><dl><dt>功能与数据通道</dt><dd>目标内容匹配、两次通知</dd><dt>函数跟踪通道</dt><dd>看到 ioctl 与 IRQ handler</dd><dt>可下的判断</dt><dd>有功能结果及部分调用证据</dd></dl></div><div class="lane-step"><h4>解释缺口</h4><dl><dt>功能与数据通道</dt><dd>没有内容错误</dd><dt>函数跟踪通道</dt><dd>未见 do_run_dma、wait_dma_idle</dd><dt>可下的判断</dt><dd>还不能补全那两段轨迹</dd></dl></div></div><p class="figure-note">函数缺失与内容失败是两种不同结论，可分别增加观测而不改业务输入。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>保持相同 payload 和 seed，设想将跟踪窗口延长、先核对可用函数列表，再重新采集。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　有机会增加调用覆盖；若相同输入仍核验通过，功能结论可以保持。是否多出符号要以新窗口为准。</p><p><strong>核对</strong>　把原始 trace、summary 中的命中字段与用户端 verify 字段并列，分别写成“已见”“未见”和“未证实”。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day33/records/day33-local-001/trace-window.txt">实际函数调用窗口</a> · <a href="../../../../foundation/day33/records/day33-local-001/run-summary.md">逐函数覆盖情况</a> · <a href="../../../../foundation/day33/driver/day33_edu_trace.c">源码中的候选路径</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>function_graph 在限定窗口里保留函数嵌套、执行上下文和时间。阅读必须落在原始事件上；被加入过滤名单与真正出现在输出是两回事。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>核查本次配置使用 function_graph，再在 trace-window.txt 搜索 day33_ioctl。</li>
+<li>找到 day33_irq_handler 的上下文，区分请求入口与完成事件。</li>
+<li>再找 day33_do_run_dma、day33_wait_dma_idle，与本轮提取摘要逐项核对。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>- trace mentions day33_ioctl: yes
+- trace mentions day33_do_run_dma: no
+- trace mentions day33_wait_dma_idle: no
+- trace mentions day33_irq_handler: yes</code></pre><figcaption>四个候选函数中只有 ioctl 与 IRQ handler 被记录；缺失的符号不能直接解释成 DMA 未执行。</figcaption></figure><p class="cite"><a href="../../../../foundation/day33/records/day33-local-001/run-summary.md">run-summary.md</a> · 第 12–15 行</p></section>
+<section><h2>怎么验证</h2><p>现存 day33-local-001 记录有 trace window、ioctl、IRQ handler；另外两个目标函数未见。原始窗口和运行摘要支持这一判断。</p>
+<p class="boundary"><strong>证据范围</strong>　本日 README 保留着旧的采集失败描述。缺少某个符号也不能直接推出 DMA 未执行，应同时核对校验结果和跟踪设置。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day33/records/day33-local-001/trace-window.txt">实际函数调用窗口</a><small>trace-window.txt</small></li>
+<li><a href="../../../../foundation/day33/records/day33-local-001/run-summary.md">逐函数覆盖情况</a><small>run-summary.md</small></li>
+<li><a href="../../../../foundation/day33/driver/day33_edu_trace.c">源码中的候选路径</a><small>day33_edu_trace.c</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day32.html">上一课 · 把建立映射的开销移出热循环</a></li><li><a href="day34.html">下一课 · 并发、反复装卸和坏输入各检验什么</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

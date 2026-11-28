@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>保持拓扑不变，只替换 virtqueue 后端 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">虚拟网络 · 跟一帧穿过 guest 与 host</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-virtual-net/lab-virtio-vhost-kick-notify</p><h1>保持拓扑不变，只替换 virtqueue 后端</h1><p class="dek">同样五次 ping 都成功，怎样区分帧由 QEMU 处理还是由内核处理？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">guest 的 avail 环</b>
+<span class="map-verb">按需 kick</span>
+<b class="map-node">QEMU 或 vhost_net 后端</b>
+<span class="map-verb">处理后填入</span>
+<b class="map-node">used 环</b>
+<span class="map-verb">由 guest 确认</span>
+<b class="map-node">可回收的发送缓冲</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>换成内核后端后，哪部分数据仍然留在 guest 内存里？</h2>
+<p>在分离式 virtqueue 模型中，guest 用描述符引用一段内存，再将链头放入可用环。kick 是提醒对方查看队列的事件，数据字节仍在描述符指向的缓冲。后端用完后交回 used 项，前端才可释放或复用缓冲。提交、使用完毕、远端应用读取是三个时刻，任何一种后端都需要分别解释。</p><p>vhost=off 时，QEMU 用户态后端承担队列与 TAP 之间的数据处理；vhost=on 时，QEMU 仍配置前端、共享内存和通知通道，主机内核的 vhost_net 接管数据路径。此变化不会令 guest 改用另一套包格式。两轮都收到 5 次 ping 回复，说明两条路径可达，无法由样本数量反推出 kick 数、CPU 开销或每包固定时延。</p>
+<figure class="depth-figure"><figcaption>一份 guest TX 缓冲在两种后端下的路径</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">一份 guest TX 缓冲在两种后端下的路径</title><desc id="plate-desc">提交，vhost=off：guest 发布描述符，按需 kick，vhost=on：guest 发布相同类型描述符，按需 kick。消费，vhost=off：QEMU 用户态处理该缓冲与 TAP，vhost=on：内核 vhost_net 处理该缓冲与 TAP。归还，vhost=off：后端发布 used，guest 可回收，vhost=on：后端同样发布 used，guest 可回收。确认网络可达，vhost=off：主机回复后 ping 才计成功，vhost=on：同样依赖双向数据交付</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">vhost=off</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">vhost=on</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">提交</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">guest 发布描述符，按需 kick</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">guest 发布相同类型描述符，按需 kick</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">消费</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">QEMU 用户态处理该缓冲与 TAP</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">内核 vhost_net 处理该缓冲与 TAP</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">归还</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">后端发布 used，guest 可回收</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">后端同样发布 used，guest 可回收</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">确认网络可达</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">主机回复后 ping 才计成功</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">同样依赖双向数据交付</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>提交</h4><dl><dt>vhost=off</dt><dd>guest 发布描述符，按需 kick</dd><dt>vhost=on</dt><dd>guest 发布相同类型描述符，按需 kick</dd></dl></div><div class="lane-step"><h4>消费</h4><dl><dt>vhost=off</dt><dd>QEMU 用户态处理该缓冲与 TAP</dd><dt>vhost=on</dt><dd>内核 vhost_net 处理该缓冲与 TAP</dd></dl></div><div class="lane-step"><h4>归还</h4><dl><dt>vhost=off</dt><dd>后端发布 used，guest 可回收</dd><dt>vhost=on</dt><dd>后端同样发布 used，guest 可回收</dd></dl></div><div class="lane-step"><h4>确认网络可达</h4><dl><dt>vhost=off</dt><dd>主机回复后 ping 才计成功</dd><dt>vhost=on</dt><dd>同样依赖双向数据交付</dd></dl></div></div><p class="figure-note">读第二行可以看到真正改变的是处理队列的实体。其余行解释了为何单看成败难以辨认后端。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>设一个通知到达时 avail 环已经积压四条描述符。分别推演消费四项以及远端只回复三次的情形。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　一次通知可能让后端发现多项工作；即使四项都可回收，收到几个业务回复仍由网络与对端决定。</p><p><strong>核对</strong>　在实验配置与主机启动记录中确认 on/off 生效；若关心通知效率，需要额外采集 kick/call 及处理批量，不能用 ping 个数替代。</p></details></div>
+<p class="sources"><a href="../../../../track-virtual-net/lab-virtio-vhost-kick-notify/scripts/generate_qemu_vhost_args.sh">两个后端的启动参数</a> · <a href="../../../../track-virtual-net/lab-virtio-vhost-kick-notify/docs/04_DEEP_LEARNING.md">avail、used 与通知方向</a> · <a href="../../../../track-virtual-net/lab-virtio-vhost-kick-notify/records/20260426_003100-vhost-kick-notify/SUMMARY.md">后端切换的运行记录</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#receive">通知、NAPI 与 socket</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>virtqueue 描述共享缓冲的交接，kick 和完成通知只提醒另一端查看队列。vhost 开关改变处理这些队列的执行者，guest 内部仍然面对 virtio 接口。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>guest 将待发描述符的头编号放入 avail，按需 kick。帧内容仍在描述符指向的内存。</li>
+<li>vhost=off 时由 QEMU 用户态后端取工作，vhost=on 时由已配置的内核 vhost_net 数据路径处理，两者连接同一套 TAP 和网桥。</li>
+<li>后端用完缓冲后更新 used，按需通知 guest 回收。用 QEMU 参数、设备可用性和实际通信判断本轮走到哪里。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>-netdev tap,id=net0,ifname=$TAP,script=no,downscript=no,vhost=$MODE \\
+-device virtio-net-pci,netdev=net0,mac=$MAC</code></pre><figcaption>两轮实验通过这个参数切换后端，随后还要看是否成功启用以及流量结果。</figcaption></figure><p class="cite"><a href="../../../../track-virtual-net/lab-virtio-vhost-kick-notify/scripts/generate_qemu_vhost_args.sh">generate_qemu_vhost_args.sh</a> · 第 13–14 行</p></section>
+<section><h2>怎么验证</h2><p>较晚一次记录中两个模式都完成 5/5 ping。对比保存的 on/off 参数、主机 vhost 状态和启动错误，才能用配置及运行证据区分后端。</p>
+<p class="boundary"><strong>证据范围</strong>　成功率无法数出 kick 次数，也无法比较后端吞吐。一包是否触发通知取决于通知抑制、批处理与当时的队列状态。</p><div class="evidence"><h3>先预测，再核对</h3><p>两轮单 guest 到主机都是 5 次 ping 全部收到回复。能否据此判断哪一轮开启了 vhost，或者每轮发生了 5 次 kick？</p><details><summary>展开推演</summary><p>ping 只能回答对端是否响应。辨别后端要看该轮 QEMU 参数、vhost 设备与启动状态；kick 是否出现则要观察队列通知。guest 可以批量发布描述符，后端也可以抑制通知，同一轮的 5 次回复无法给出 kick 次数。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-virtual-net/lab-virtio-vhost-kick-notify/scripts/generate_qemu_vhost_args.sh">两个后端的启动参数</a><small>generate_qemu_vhost_args.sh</small></li>
+<li><a href="../../../../track-virtual-net/lab-virtio-vhost-kick-notify/docs/04_DEEP_LEARNING.md">avail、used 与通知方向</a><small>04_DEEP_LEARNING.md</small></li>
+<li><a href="../../../../track-virtual-net/lab-virtio-vhost-kick-notify/records/20260426_003100-vhost-kick-notify/SUMMARY.md">后端切换的运行记录</a><small>SUMMARY.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-virtio-tap-bridge-path.html">上一课 · 从 guest 的网卡追到 host 的 IP</a></li><li><a href="lab-two-guest-bridge-flow.html">下一课 · 让网桥把同一帧送入另一台 guest</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">虚拟网络 · 跟一帧穿过 guest 与 host</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>原有项目阅读器怎样连到真实源码 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">综合项目 · 从软件交付到实卡复验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">projects/learning-tools</p><h1>原有项目阅读器怎样连到真实源码</h1><p class="dek">打开静态 HTML，为什么能跳到对应源码，源码变化后又如何发现旧快照？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">章节定义与源码锚点</b>
+<span class="map-verb">定位原文</span>
+<b class="map-node">带行号的静态快照</b>
+<span class="map-verb">核对摘要</span>
+<b class="map-node">可离线阅读的页面</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>学习页的行号变了，如何知道跳到的仍是原先那段代码？</h2>
+<p>读 build.py 的 source_ref。它先验证文件在仓库内，再在当前内容逐行查 anchor。必须唯一命中后才据此计算起止行和快照 URL。行号负责页面里的定位，选中的原文锚点负责跨版本重新定位；在函数前插入一个空行会改变前者，但不一定改变后者。</p><p>构建还以相对路径确定快照文件名，以源码内容的摘要识别内容变化。因此同一路径的文件修改后，快照文件名可能相同，而 manifest 的内容摘要会变化。若把同一锚点复制到两个函数，构建会拒绝含混的匹配，避免在章节上继续展示一段碰巧相似的片段。</p>
+<figure class="depth-figure"><figcaption>两种改动对快照的影响</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">两种改动对快照的影响</title><desc id="plate-desc">匹配，在锚点之前增加一行：仍唯一命中原函数，让同一锚点出现两次：找出两个候选位置。定位，在锚点之前增加一行：新起始行随之移动，让同一锚点出现两次：不能确定应该指向哪里。产物，在锚点之前增加一行：重建后链接到新的行号，让同一锚点出现两次：构建报错，需选更具体的锚点</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">在锚点之前增加一行</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">让同一锚点出现两次</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">匹配</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">仍唯一命中原函数</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">找出两个候选位置</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">定位</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">新起始行随之移动</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">不能确定应该指向哪里</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">产物</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">重建后链接到新的行号</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">构建报错，需选更具体的锚点</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>匹配</h4><dl><dt>在锚点之前增加一行</dt><dd>仍唯一命中原函数</dd><dt>让同一锚点出现两次</dt><dd>找出两个候选位置</dd></dl></div><div class="lane-step"><h4>定位</h4><dl><dt>在锚点之前增加一行</dt><dd>新起始行随之移动</dd><dt>让同一锚点出现两次</dt><dd>不能确定应该指向哪里</dd></dl></div><div class="lane-step"><h4>产物</h4><dl><dt>在锚点之前增加一行</dt><dd>重建后链接到新的行号</dd><dt>让同一锚点出现两次</dt><dd>构建报错，需选更具体的锚点</dd></dl></div></div><p class="figure-note">比较行号、路径摘要与内容摘要，可以解释为何 URL 中一部分稳定，另一部分需要重建。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设只在源文件开头增加空行，保留各章节的唯一锚点，暂时不更新现有快照。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　已有 HTML 自身仍可打开；运行一致性检查时会看到与当前输入不同。重新构建后应能定位到相同语义位置。</p><p><strong>核对</strong>　阅读 source_ref 里 matches、first 和 href，再对应 manifest 的来源摘要与独立的读者进度字段。</p></details></div>
+<p class="sources"><a href="../../../../projects/learning-tools/build.py">锚点与静态生成</a> · <a href="../../../../projects/learning-tools/verify.py">章节与源文件校验</a> · <a href="../../../../projects/learning-tools/README.md">维护说明及浏览器验收</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>这个工具读取两个综合项目的章节定义，用源码锚点定位原文件并生成可离线打开的带行号快照。章节、自动生成页面和读者手动确认的进度具有不同的维护方式。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>读 chapters.json 中的源码位置，再从 build.py 跟到锚点解析。锚点找不到或有歧义时需要修正对应章节。</li>
+<li>构建把章节、模板和源码快照写到项目自己的 docs/learning，并生成文件摘要，供以后检查新旧是否一致。</li>
+<li>用 --check 比较当前源码与既有产物；verify.py 检查章节和引用，再用浏览器核对跳转、连续阅读和移动端。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>python3 linux-driver-lab/projects/learning-tools/build.py
+python3 linux-driver-lab/projects/learning-tools/build.py --check
+python3 linux-driver-lab/projects/learning-tools/verify.py</code></pre><figcaption>本地构建和一致性检查是两个步骤，阅读者直接打开已有页面即可。</figcaption></figure><p class="cite"><a href="../../../../projects/learning-tools/README.md">README.md</a> · 第 24–26 行</p></section>
+<section><h2>怎么验证</h2><p>在仓库根目录运行 python linux-driver-lab/projects/learning-tools/build.py --check，可检查现有两套项目阅读器是否仍与输入一致。打开各自源码快照，核对目标函数与章节描述。</p>
+<p class="boundary"><strong>证据范围</strong>　构建与测试不会替读者确认 progress.json。本工具的既有输入是两个综合项目的学习页。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../projects/learning-tools/build.py">锚点与静态生成</a><small>build.py</small></li>
+<li><a href="../../../../projects/learning-tools/verify.py">章节与源文件校验</a><small>verify.py</small></li>
+<li><a href="../../../../projects/learning-tools/README.md">维护说明及浏览器验收</a><small>README.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="project-network-acceleration-portfolio.html">上一课 · 把 DPDK、RDMA 和 DPU 能力放回同一张图</a></li><li><a href="../track-dpdk/index.html">延伸 · DPDK · 用户态如何接管一批包</a></li><li><a href="../track-rdma-core/index.html">延伸 · RDMA · 从对象生命周期到单边 KV</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">综合项目 · 从软件交付到实卡复验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

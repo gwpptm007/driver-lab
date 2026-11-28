@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把 verbs 的对象、动作和证据接回一张图 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-rdma-core/project-rdma-core-summary</p><h1>把 verbs 的对象、动作和证据接回一张图</h1><p class="dek">如何判断一句“RDMA 写成功”指的是建链、提交、设备完成还是内容正确？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">一句“写成功”</b>
+<span class="map-verb">追到发起端</span>
+<b class="map-node">成功 WRITE CQE</b>
+<span class="map-verb">再到目标缓冲比对</span>
+<b class="map-node">远端字节校验记录</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>如何把 DPDK 和 RDMA 的队列经验放进同一张图，又不混淆完成语义？</h2>
+<p>两者都把重复工作组织成队列，但提交的对象不同。DPDK 的 ethdev 批量交接包缓冲，返回值讲的是本次 PMD 接收了几个 mbuf。verbs 的 post_send 提交工作描述，成功投递之后仍需从 CQ 取得与操作对应的完成，才能判断传输结果。两个 API 都返回成功也不能直接对比业务交付。</p><p>进一步问“谁还在使用那块内存”。DPDK 转发调用接受了包后，应用不应继续读写那个 mbuf；普通非 inline 的 RDMA 请求则需要在相应完成边界前保持本地缓冲有效。远端业务确认又比两种本地交接多一层。用这三个层级审阅每个实验，能把软件模型的结论带进 Gateway，同时保留硬件性能的复验空间。</p>
+<figure class="depth-figure"><figcaption>把同一个责任问题分别问两套 API</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 346" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">把同一个责任问题分别问两套 API</title><desc id="plate-desc">提交什么，DPDK 转发：一组指向 mbuf 的指针，RDMA 单边 WRITE：含本地 SGE 与远端目标的 WR。立即返回说明，DPDK 转发：PMD 接收了一个前缀，RDMA 单边 WRITE：工作请求已提交。本地何时可动缓冲，DPDK 转发：已接手的 mbuf 由 PMD 管理，RDMA 单边 WRITE：普通非 inline 源缓冲要等完成边界。谁能证明对端内容正确，DPDK 转发：接收端记录并比对，RDMA 单边 WRITE：远端应用检查目标区并确认</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">DPDK 转发</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">RDMA 单边 WRITE</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">提交什么</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">一组指向 mbuf 的指针</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">含本地 SGE 与远端目标的 WR</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">立即返回说明</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">PMD 接收了一个前缀</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">工作请求已提交</tspan></text><path d="M8 208 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">本地何时可动缓</tspan><tspan x="22" dy="23">冲</tspan></text><rect x="164" y="190" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">已接手的 mbuf 由 PMD 管理</tspan></text><rect x="559" y="190" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">普通非 inline 源缓冲要等完成边界</tspan></text><circle cx="8" cy="287" r="5" fill="#17654e"/><text x="22" y="293" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">谁能证明对端内</tspan><tspan x="22" dy="23">容正确</tspan></text><rect x="164" y="268" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 275 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">接收端记录并比对</tspan></text><rect x="559" y="268" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 275 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">远端应用检查目标区并确认</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>提交什么</h4><dl><dt>DPDK 转发</dt><dd>一组指向 mbuf 的指针</dd><dt>RDMA 单边 WRITE</dt><dd>含本地 SGE 与远端目标的 WR</dd></dl></div><div class="lane-step"><h4>立即返回说明</h4><dl><dt>DPDK 转发</dt><dd>PMD 接收了一个前缀</dd><dt>RDMA 单边 WRITE</dt><dd>工作请求已提交</dd></dl></div><div class="lane-step"><h4>本地何时可动缓冲</h4><dl><dt>DPDK 转发</dt><dd>已接手的 mbuf 由 PMD 管理</dd><dt>RDMA 单边 WRITE</dt><dd>普通非 inline 源缓冲要等完成边界</dd></dl></div><div class="lane-step"><h4>谁能证明对端内容正确</h4><dl><dt>DPDK 转发</dt><dd>接收端记录并比对</dd><dt>RDMA 单边 WRITE</dt><dd>远端应用检查目标区并确认</dd></dl></div></div><p class="figure-note">同叫“队列”不代表调用者要等待同一件事；先画缓冲责任，再标操作完成的位置。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>在 Gateway 场景中，仅保留本地 7 个批尾 CQE，去掉服务端对 48 条内容的比对。端到端验收还缺什么？</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　同一有序发送队列的批尾可以支持本地回收判断。业务层还缺远端已读到期望报头和载荷的证据。</p><p><strong>核对</strong>　用对照报告区分 mbuf 与 WR，再打开 Gateway 的批量记录，比较篡改一字节时本地 CQE 与远端回执的变化。</p></details></div>
+<p class="sources"><a href="../../../../track-rdma-core/project-rdma-core-summary/DPDK_TO_RDMA_COMPARISON.md">两套队列和对象对照</a> · <a href="../../../../track-rdma-core/project-rdma-core-summary/EVIDENCE_INDEX.md">RDMA 每项机制的验证入口</a> · <a href="../../../../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md">本地批尾与远端数据负例</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#measurement">计数、耗时与远端完成</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>汇总项目把环境探测、对象生命周期、QP 状态和三类通信结果放回相同的阅读框架。每往下一层，都要找一个能直接观察这一层的字段或缓冲。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从 RDMA_CORE_FINAL_REPORT 读出 context、PD、MR、CQ、QP 的依赖与建链顺序。</li>
+<li>用 EVIDENCE_INDEX 找到一例 RC SEND/RECV 和一例单侧 WRITE，比较哪端有完成项、哪端该检查 payload。</li>
+<li>回看 DPDK_TO_RDMA_COMPARISON，比较 mbuf 与 MR 管的对象、burst 返回值与 verbs CQE 各能证明哪一步。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>| 内存授权 | mempool/IOVA/DMA mapping | MR + lkey/rkey + PD |
+| 提交方式 | rx/tx burst | post WR |
+| 完成方式 | burst 返回/descriptor | poll CQE |
+| 对端语义 | 应用解析 packet | RC/UD transport 与 one-sided |</code></pre><figcaption>比较两边交给设备的对象和获得结果的接口，再判断具体一次调用能证明什么。</figcaption></figure><p class="cite"><a href="../../../../track-rdma-core/project-rdma-core-summary/DPDK_TO_RDMA_COMPARISON.md">DPDK_TO_RDMA_COMPARISON.md</a> · 第 7–10 行</p></section>
+<section><h2>怎么验证</h2><p>尝试给“远端内容已更新”提供两证：发起端成功 CQE，加上目标缓冲内容比对。再说明普通 WRITE 为什么找不到接收方的 RECV CQE。</p>
+<p class="boundary"><strong>证据范围</strong>　这是 RDMA Core 阶段性的索引和解释；具体数字、测试环境及后来增加的工程项目，仍以对应源码和有日期的原始记录为准。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-rdma-core/project-rdma-core-summary/RDMA_CORE_FINAL_REPORT.md">核心阶段与对象关系</a><small>RDMA_CORE_FINAL_REPORT.md</small></li>
+<li><a href="../../../../track-rdma-core/project-rdma-core-summary/EVIDENCE_INDEX.md">各实验原始凭证入口</a><small>EVIDENCE_INDEX.md</small></li>
+<li><a href="../../../../track-rdma-core/project-rdma-core-summary/DPDK_TO_RDMA_COMPARISON.md">DPDK 与 RDMA 的交接时机</a><small>DPDK_TO_RDMA_COMPARISON.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="project-rdma-one-sided-kv.html">上一课 · 让一次 PUT 安全地找到远端槽位</a></li><li><a href="../foundation/index.html">延伸 · 驱动基础 · 五周实验</a></li><li><a href="../track-dpdk-advanced/index.html">延伸 · DPDK 进阶 · 规则、队列和内存放置</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

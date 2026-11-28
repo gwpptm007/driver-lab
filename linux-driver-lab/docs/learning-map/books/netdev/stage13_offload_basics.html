@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>沿一次 GRO 开关追到收包函数 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">netdev/stage13_offload_basics</p><h1>沿一次 GRO 开关追到收包函数</h1><p class="dek">ethtool 显示 GRO 已开，怎么判断驱动实际走了哪条分支？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">RX 构造的 skb</b>
+<span class="map-verb">检查当前能力位</span>
+<b class="map-node">NETIF_F_GRO</b>
+<span class="map-verb">开启时上送</span>
+<b class="map-node">napi_gro_receive</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>一项卸载能力从“已声明”到“此包用到”，中间经过哪些判断？</h2>
+<p>发送路径看两类信息：net_device 的功能位描述接口眼下启用了什么，skb 的元数据描述本包有什么请求。只有 CHECKSUM_PARTIAL 与 NETIF_F_HW_CSUM 同时满足才记入该统计，GSO 计数同样要匹配 skb_is_gso 与 NETIF_F_GSO_SOFTWARE。一条普通测试帧可以成功发送，两个计数仍保持原值。</p><p>接收方向又是另一套选择。驱动在 NETIF_F_GRO 打开时将 skb 交给 napi_gro_receive，并记录进入该分支的包；真正发生合并还取决于流和协议等条件。DPDK 中应用也要分别检查设备能力、端口配置和每个 mbuf 的标志。软件路径统计再次增加，也不能单独说明硬件执行了校验或分段。</p>
+<figure class="depth-figure"><figcaption>读一次卸载计数前要分清的层级</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 335" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">读一次卸载计数前要分清的层级</title><desc id="plate-desc">能力或配置，TX 校验和：设备启用 NETIF_F_HW_CSUM，RX 聚合：设备启用 NETIF_F_GRO。每个包经过的条件，TX 校验和：skb 声明 CHECKSUM_PARTIAL，RX 聚合：接收处理走入 GRO 分支。可见结果，TX 校验和：累计带请求的提交次数，RX 聚合：累计提交给 GRO 的包数。还需验证，TX 校验和：线上校验结果和执行者，RX 聚合：多包是否合并及合并后的交付</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">TX 校验和</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">RX 聚合</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">能力或配置</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">设备启用 NETIF_F_HW_CSUM</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">设备启用 NETIF_F_GRO</tspan></text><path d="M8 141 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">每个包经过的条</tspan><tspan x="22" dy="23">件</tspan></text><rect x="164" y="123" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">skb 声明 CHECKSUM_PARTIAL</tspan></text><rect x="559" y="123" width="385" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v54" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">接收处理走入 GRO 分支</tspan></text><path d="M8 219 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">可见结果</tspan></text><rect x="164" y="201" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">累计带请求的提交次数</tspan></text><rect x="559" y="201" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 208 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">累计提交给 GRO 的包数</tspan></text><circle cx="8" cy="287" r="5" fill="#17654e"/><text x="22" y="293" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">还需验证</tspan></text><rect x="164" y="268" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 275 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">线上校验结果和执行者</tspan></text><rect x="559" y="268" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 275 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">多包是否合并及合并后的交付</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>能力或配置</h4><dl><dt>TX 校验和</dt><dd>设备启用 NETIF_F_HW_CSUM</dd><dt>RX 聚合</dt><dd>设备启用 NETIF_F_GRO</dd></dl></div><div class="lane-step"><h4>每个包经过的条件</h4><dl><dt>TX 校验和</dt><dd>skb 声明 CHECKSUM_PARTIAL</dd><dt>RX 聚合</dt><dd>接收处理走入 GRO 分支</dd></dl></div><div class="lane-step"><h4>可见结果</h4><dl><dt>TX 校验和</dt><dd>累计带请求的提交次数</dd><dt>RX 聚合</dt><dd>累计提交给 GRO 的包数</dd></dl></div><div class="lane-step"><h4>还需验证</h4><dl><dt>TX 校验和</dt><dd>线上校验结果和执行者</dd><dt>RX 聚合</dt><dd>多包是否合并及合并后的交付</dd></dl></div></div><p class="figure-note">第三行统计的是进入软件分支。最末一行的问题在更下游，需要新的观测点。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>在完全相同的输入和接口窗口下，假设其中一组 skb 都没有 CHECKSUM_PARTIAL，而设备功能位保持开启。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　TX 包计数可以前进，tx_csum_partial_count 可以为零。若本轮发送工具根本失败，应先定位未注入的流量。</p><p><strong>核对</strong>　对照两层 if 条件与历史 smoke 的发送错误、接收为零的输出。再看 ethtool/debugfs 功能快照，仅把它当成当时的配置。</p></details></div>
+<p class="sources"><a href="../../../../netdev/stage13_offload_basics/driver/netdev_stage13_soft.c">GRO 与发送校验分支</a> · <a href="../../../../netdev/stage13_offload_basics/records/20260421-215316-stage13-soft-smoke/debugfs_offload_after.txt">能力位快照</a> · <a href="../../../../netdev/stage13_offload_basics/records/20260421-215316-stage13-soft-smoke/SMOKE_REPORT.md">整轮测试结论</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#receive">通知、NAPI 与 socket</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>能力位表达软件栈与驱动对一项工作的约定。以 GRO 为例，开关决定收到 skb 后交给聚合入口还是逐包上送；适合聚合的流和报文还得满足相应条件。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>驱动公开 hw_features 和当前 features，读 ethtool -k 时区分可支持的能力与正在启用的能力。</li>
+<li>RX 完成构造 skb 后检查 NETIF_F_GRO，开启时调用 napi_gro_receive()，关闭时调用 netif_receive_skb()。</li>
+<li>再看 TX 的 CHECKSUM_PARTIAL 判断：只有 skb 元数据和能力位同时满足，才应把该包计入相应卸载观察值。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>- verdict: FAIL</code></pre><figcaption>先读该次 smoke 的判定，再去看哪些能力位已经暴露；两者可以并存。</figcaption></figure><p class="cite"><a href="../../../../netdev/stage13_offload_basics/records/20260421-215316-stage13-soft-smoke/SMOKE_REPORT.md">SMOKE_REPORT.md</a> · 第 6–6 行</p></section>
+<section><h2>怎么验证</h2><p>取同种输入比较开关两侧 rx_gro_packets 的增量。现存 debugfs 快照显示 gro_enabled=1；同批 smoke 的发送输出报 No such device or address、接收为 0，整轮结论是 FAIL。</p>
+<p class="boundary"><strong>证据范围</strong>　此实现是软件教学设备。开关快照可以证明配置，物理网卡是否执行校验、节省多少 CPU 都需要另取证。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../netdev/stage13_offload_basics/driver/netdev_stage13_soft.c">GRO 与发送校验分支</a><small>netdev_stage13_soft.c</small></li>
+<li><a href="../../../../netdev/stage13_offload_basics/records/20260421-215316-stage13-soft-smoke/debugfs_offload_after.txt">能力位快照</a><small>debugfs_offload_after.txt</small></li>
+<li><a href="../../../../netdev/stage13_offload_basics/records/20260421-215316-stage13-soft-smoke/SMOKE_REPORT.md">整轮测试结论</a><small>SMOKE_REPORT.md</small></li>
+<li><a href="../../../../netdev/stage13_offload_basics/records/20260421-215316-stage13-soft-smoke/send.txt">发送端失败原因</a><small>send.txt</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="stage12_ethtool_control_plane.html">上一课 · 让标准工具读懂驱动</a></li><li><a href="stage14_xdp_basics.html">下一课 · 在生成 skb 以前决定一帧的去向</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

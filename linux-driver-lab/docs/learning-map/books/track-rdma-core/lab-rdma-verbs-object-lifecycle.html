@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>为什么 QP 要比它依赖的资源先释放 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-rdma-core/lab-rdma-verbs-object-lifecycle</p><h1>为什么 QP 要比它依赖的资源先释放</h1><p class="dek">第一次写 verbs 程序，内存、队列和设备句柄分别由谁持有？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">设备 context</b>
+<span class="map-verb">分配保护域并注册内存</span>
+<b class="map-node">PD 与 MR</b>
+<span class="map-verb">另建 CQ 并创建 QP</span>
+<b class="map-node">RESET 态 QP</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>为什么可以让两个方向共用一个 CQ，却不能先销毁它？</h2>
+<p>QP 的 SQ 与 RQ 都需要一个投递结果的目的地。创建 QP 时，init_attr.send_cq 和 recv_cq 可以指向同一个 CQ，工作请求通过 WR ID 与完成操作类型分开识别。这里的 CQ 没有绑定事件通道，后续应用可以主动轮询。CQ 的深度约束可积压的完成项，SQ/RQ 的深度约束尚待处理的工作请求，两者约束的是不同资源。</p><p>依赖也决定退出次序。QP 保留 CQ 和 PD 的关系，MR 同样注册于 PD；退出时先停止可能使用缓冲的工作、销毁 QP，再销毁 CQ 并注销 MR，才能释放 PD 和设备上下文。初始化中途失败时要按已创建对象逆序退回，避免清理未创建的句柄。</p>
+<figure class="depth-figure"><figcaption>把创建图反过来读就是释放图</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">把创建图反过来读就是释放图</title><desc id="plate-desc">打开设备，保护与内存对象：获得 context 并分配 PD，队列与完成对象：在 context 上创建 CQ。组织通信，保护与内存对象：MR 从属于 PD，队列与完成对象：在 PD 上创建 QP，将 SQ/RQ 指向 CQ。查状态，保护与内存对象：缓冲仍要活着，队列与完成对象：新 QP 处在 RESET，尚未建链。收尾，保护与内存对象：MR 注销后释放缓冲和 PD，队列与完成对象：先销毁 QP，再销毁 CQ</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">保护与内存对象</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">队列与完成对象</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">打开设备</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">获得 context 并分配 PD</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">在 context 上创建 CQ</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">组织通信</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">MR 从属于 PD</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">在 PD 上创建 QP，将 SQ/RQ 指向 CQ</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">查状态</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">缓冲仍要活着</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">新 QP 处在 RESET，尚未建链</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">收尾</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">MR 注销后释放缓冲和 PD</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">先销毁 QP，再销毁 CQ</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>打开设备</h4><dl><dt>保护与内存对象</dt><dd>获得 context 并分配 PD</dd><dt>队列与完成对象</dt><dd>在 context 上创建 CQ</dd></dl></div><div class="lane-step"><h4>组织通信</h4><dl><dt>保护与内存对象</dt><dd>MR 从属于 PD</dd><dt>队列与完成对象</dt><dd>在 PD 上创建 QP，将 SQ/RQ 指向 CQ</dd></dl></div><div class="lane-step"><h4>查状态</h4><dl><dt>保护与内存对象</dt><dd>缓冲仍要活着</dd><dt>队列与完成对象</dt><dd>新 QP 处在 RESET，尚未建链</dd></dl></div><div class="lane-step"><h4>收尾</h4><dl><dt>保护与内存对象</dt><dd>MR 注销后释放缓冲和 PD</dd><dt>队列与完成对象</dt><dd>先销毁 QP，再销毁 CQ</dd></dl></div></div><p class="figure-note">对象分配成功证明资源关系可建立。尚未投递的工作不可能凭这个结果产生业务完成。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设 CQ 已建立，QP 创建失败。与只创建了 context 就失败相比，退出时多了哪些责任？</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　前者必须回收已成功创建的 CQ，以及之前就绪的内存与保护域；两者都应避免尝试销毁尚未得到的 QP。</p><p><strong>核对</strong>　读 rdma_queue_create 与 rdma_queue_destroy 的每个返回点，再核对重复创建销毁试验的资源计数。</p></details></div>
+<p class="sources"><a href="../../../../track-rdma-core/lab-rdma-verbs-object-lifecycle/src/rdma_queue.c">QP/CQ 的创建和逆序回收</a> · <a href="../../../../track-rdma-core/lab-rdma-verbs-object-lifecycle/src/main.c">各阶段退出路径</a> · <a href="../../../../track-rdma-core/lab-rdma-verbs-object-lifecycle/tests/TEST_RECORD_20260701.md">重复初始化和销毁记录</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#mm">用户虚拟地址、VMA 与 DMA</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>context 表示打开的设备，PD 决定哪些资源可以协作，MR 描述已注册内存，CQ 承接完成项，QP 承接工作请求。按依赖次序创建、反向销毁，可以让程序在正常和失败出口都收回资源。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>选设备并打开 context，在该 context 下分配 PD，给用户缓冲注册 MR。</li>
+<li>创建 CQ，再在 PD 下建 RC QP 并指定所用 CQ。查询刚创建的 QP，核对初始状态 RESET。</li>
+<li>清理先销毁依赖者，例如 QP，再注销 MR、销毁 CQ、释放 PD 并关闭 context。重复运行，对比前后的资源计数。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>rdma_queue_destroy(res);
+rdma_memory_destroy(res);
+rdma_device_close(res);</code></pre><figcaption>统一的清理出口先收回队列，再释放内存与保护域，最后才关闭设备。</figcaption></figure><p class="cite"><a href="../../../../track-rdma-core/lab-rdma-verbs-object-lifecycle/src/rdma_queue.c">rdma_queue.c</a> · 第 110–112 行</p></section>
+<section><h2>怎么验证</h2><p>测试记录有 6 项自动检查，并重复创建和销毁 100 次，比较的资源行数为 1→1。再试不存在的设备，可观察失败出口是否返回错误。</p>
+<p class="boundary"><strong>证据范围</strong>　资源数量稳定是该窗口内的生命周期证据。这里没有把 QP 连到远端，不能从 RESET 推出已能收发。</p><div class="evidence"><h3>先预测，再核对</h3><p>假设已经创建 context、PD、MR、CQ，到创建 QP 才失败。跳到统一的 out 出口时，能直接关闭 context 吗？应查哪条释放链？</p><details><summary>展开推演</summary><p>在 rdma_resources_cleanup 中先走队列清理。QP 指针为空就跳过，已经存在的 CQ 仍要销毁。再注销 MR、释放底层缓冲和 PD，最后关闭 context、回收设备列表。核对各资源的非空检查可解释为什么同一清理函数既能处理部分创建，也能处理全部创建成功。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-rdma-core/lab-rdma-verbs-object-lifecycle/src/main.c">创建与清理的总顺序</a><small>main.c</small></li>
+<li><a href="../../../../track-rdma-core/lab-rdma-verbs-object-lifecycle/src/rdma_queue.c">CQ 与 QP 的依赖</a><small>rdma_queue.c</small></li>
+<li><a href="../../../../track-rdma-core/lab-rdma-verbs-object-lifecycle/tests/TEST_RECORD_20260701.md">100 次重复及错误输入记录</a><small>TEST_RECORD_20260701.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-rdma-env-capability.html">上一课 · 分清工具安装、设备枚举和端口可用</a></li><li><a href="lab-rdma-memory-region-deep-dive.html">下一课 · 给同一块内存换权限会发生什么</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">RDMA · 从对象生命周期到单边 KV</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

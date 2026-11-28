@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>内核里的执行、内存与收包 · driver-lab</title>
+<link rel="stylesheet" href="../books/reader.css"><link rel="stylesheet" href="../books/depth.css"><script src="principles.js" defer></script></head>
+<body><header><nav aria-label="阅读导航"><a href="../atlas.html">driver-lab / 全仓书架</a><a href="kernel.html">内核原理</a><a href="dpdk.html">DPDK 原理</a><a href="../index.html">连续图解</a></nav></header>
+<main id="top" class="principles"><div class="hero"><p class="path">内核原理 / 执行上下文、内存、队列与完成</p><h1>从一次阻塞读取，到网卡把一帧交给应用</h1><p class="dek">用两个实验把四个问题分开：谁正在执行，谁可以睡眠，谁拥有内存，谁有权宣布工作完成。先看一个等待结果的进程，再把通信对象换成 DMA 缓冲和 socket。</p></div>
+<nav class="guide-nav" aria-label="本篇目录"><a href="#entry">系统调用与对象</a><a href="#binding">设备绑定</a><a href="#wait">调度与唤醒</a><a href="#mm">虚拟内存</a><a href="#dma">地址与可见性</a><a href="#receive">网络收包</a><a href="#sync">锁与并发</a><a href="#lifetime">并发与释放</a><a href="#evidence">测量边界</a></nav>
+<section id="entry"><h2>系统调用只活一次，设备状态靠谁保存？</h2>
+<p>用户进程把一个文件描述符传给内核。描述符是进程文件表里的索引，经由打开的文件对象，VFS 找到驱动注册的操作，再进入回调。进入内核时，执行这次调用的仍是原任务。回调可以从文件或设备对象中找状态；函数栈上的局部变量随这次调用返回就结束了。</p>
+<p>Day02 把 SET 的值复制到驱动保存的 <code>kernel_value</code>，下一次 GET 能再读它。Day03 的局部 <code>val</code> 每次进入都会初始化。两次调用都能成功，但只有一条路径真正保存了 37。另一个进程也打开同一设备时，还要再问状态是全设备共享，还是保存在每次 open 的私有对象里。</p>
+<figure class="k-diagram"><div class="case-grid"><div><strong>一次调用的寿命</strong><p>用户参数 → 复制入内核 → 回调内的临时值 → 返回时结束</p></div><div><strong>一次设备的寿命</strong><p>注册 → 可多次打开和调用 → 拒绝新访问 → 解绑与释放</p></div></div><figcaption>两种寿命相交在同一个回调里。要跨调用保留数据，必须找到右列中仍然活着的对象；还需要定义多进程访问时如何同步。</figcaption></figure>
+<p class="sources"><a href="../../../foundation/day01/demo.c">从 miscdevice 找 file_operations</a> · <a href="../../../foundation/day02/demo.c">跨调用状态</a> · <a href="../../../foundation/day03/demo.c">对照局部变量</a></p></section>
+<section id="binding"><h2>设备明明列出来了，为什么驱动仍然不能读写它？</h2>
+<p>在总线上看到一个设备，说明内核已经用对象描述了“它存在”。要执行设备专属操作，总线还要找到匹配的驱动，调用它的 <code>probe</code>。驱动在这里领取资源、建立映射、保存每台设备各自的状态。Day08 把设备和驱动注册写在同一个模块里，正好可以观察这两件事分别发生。Day09 改由设备树描述设备，以 <code>compatible</code> 和驱动的匹配表接上同一条路径。</p>
+<figure class="k-diagram"><div class="case-grid"><div><strong>平台设备走到 probe</strong><p>Day08 注册同名的 platform 设备与驱动。Day09 则从设备树取得设备描述，总线用匹配表找到驱动，再把该设备交给回调。</p></div><div><strong>PCI 功能走到第一次读取</strong><p>Day23 匹配 PCI ID → 启用功能 → 申请 BAR 资源 → 映射 BAR0、BAR2 → 通过映射读出 BAR0 的第一个字。</p></div></div><figcaption>在右列，列出 PCI 地址、占有 BAR 和通过 MMIO 读到数据，分别越过三个不同的门槛。同一台机器上有设备名，只能证明第一个门槛已过。</figcaption></figure>
+<details><summary>假设 BAR0 映射成功、BAR2 映射失败，下一次重新绑定会受什么影响？</summary><p>沿 Day23 中第二个 <code>day23_map_bar</code> 的错误分支，从 <code>err_unmap</code> 逐段跟到 <code>err_free</code>。它撤销已建立的映射，释放已申请的资源，禁用设备，再清掉私有指针并释放状态。如果只把最后一次错误返回给调用者而跳过释放，下一轮申请同一块资源便可能报告占用。这个结果来自对错误路径的推演，运行记录还要能表明该分支确实被触发。</p></details>
+<p>换到 DPDK 时仍然要追资源的归属。使用 VFIO 的 PCI PMD 必须先具备受控访问设备与 DMA 内存的条件，pcap 软件端口则从文件取得输入。两者都能成功返回一个 ethdev 端口号；只有前一种配置涉及这里讨论的真实 PCI 队列。</p>
+<p class="sources"><a href="../../../foundation/day08/demo_pdrv.c">Day08 同一模块中的两次注册</a> · <a href="../../../foundation/day09/demo_of.c">Day09 的 OF 匹配表</a> · <a href="../../../foundation/day23/driver/day23_ivshmem_probe.c">Day23 BAR0/BAR2 与逆序清理</a> · <a href="dpdk.html#setup">从设备绑定走到 ethdev</a></p></section>
+<section id="wait"><h2>读进程睡着以后，谁能让它继续？</h2>
+<p>Day05 的阻塞读让调度问题容易看见。读者等待 <code>data_ready</code>，等待期间 CPU 可以运行其他任务。worker 做完处理，把结果写进设备缓冲并设置就绪条件，随后唤醒等待者。被唤醒意味着有资格再次运行；何时实际占到 CPU 由调度决定。拿锁后重新检查条件，才决定此刻是否仍有结果可复制给读者。</p>
+<p>换到设备中断，执行约束又变了。硬中断处理函数应尽快确认来源并记录必要状态，不能在这种上下文里等待可能睡眠的操作。Day11 把剩余工作交给 workqueue，worker 在进程上下文可以做更多事。Day05 和 Day11 是两套实现；共同之处是先把事件保存成可检查的状态，再由合适的执行上下文消费。</p>
+<figure class="k-diagram" id="wait-lab"><strong>换一种先后顺序，结果会丢吗？</strong>
+<div class="case-grid"><div><b>先到的读者</b><p>条件为假 → 入等待队列 → 发布结果并唤醒 → 重查后取走</p></div><div><b>先到的结果</b><p>先把条件置真 → 读者进入时看到已就绪 → 可以直接取走</p></div></div>
+<div class="ex-controls" hidden><label for="wait-order">交错次序</label><select id="wait-order"><option value="reader">读者先到</option><option value="worker">结果先到</option></select><button type="button" id="wait-back">上一步</button><button type="button" id="wait-next">下一步</button></div>
+<div id="wait-readout" role="status" aria-live="polite" hidden></div>
+<figcaption>教学设定为一位读者、一项工作、设备一直启用且没有信号打断。切换顺序，观察 data_ready、任务状态与唤醒是否需要接收者在场。</figcaption></figure>
+<p class="sources"><a href="../../../foundation/day05/demo.c">wait_event_interruptible 与锁内复查</a> · <a href="../../../foundation/day11/demo_irq_wq.c">IRQ 与延后处理</a> · <a href="../books/foundation/day05.html">展开阻塞读实验</a></p></section>
+<section id="mm">
+  <h2>同一份数据，进程、驱动和设备分别看见什么地址？</h2>
+  <p>设想进程把指针传给驱动，然后立刻退出。这个数值原先只在该进程的地址空间里有意义。CPU 先根据当前地址空间的页表把虚拟页翻译成物理页，再加上页内偏移访问内存。另一个进程甚至可以用相同的虚拟地址访问完全不同的页。驱动要保存一份独立的小参数，可以在系统调用的进程上下文用 <code>copy_from_user()</code> 复制并检查返回值。用户页可能尚未驻留，处理缺页可能睡眠，硬中断和持有自旋锁的代码都不适合把这一步推迟到自己手里。</p>
+  <figure class="k-diagram">
+    <svg viewBox="0 0 370 278" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="mm-fig-title mm-fig-desc" style="width:100%;max-width:30rem;height:auto;display:block;margin:auto;font-family:system-ui,sans-serif">
+      <title id="mm-fig-title">Day30 同一个 coherent DMA 缓冲区的三种访问方式</title>
+      <desc id="mm-fig-desc">用户虚拟地址通过进程页表，驱动通过内核映射，设备通过 DMA 地址，三条路通向同一个主存缓冲区。设备侧可能经过 IOMMU。</desc>
+      <g fill="#e4effc" stroke="#41648a" stroke-width="1.5"><rect x="5" y="8" width="130" height="44" rx="8"/><rect x="5" y="94" width="130" height="44" rx="8"/><rect x="5" y="180" width="130" height="44" rx="8"/></g>
+      <g fill="#173550" font-size="15" text-anchor="middle"><text x="70" y="36">用户虚拟地址</text><text x="70" y="122">驱动的 CPU 指针</text><text x="70" y="208">设备的 DMA 地址</text></g>
+      <g fill="none" stroke="#467f76" stroke-width="2.5"><path d="M135 30 H245 V78"/><path d="M135 116 H204"/><path d="M135 202 H245 V154"/></g>
+      <g fill="#467f76"><path d="M240 74 L245 82 L250 74Z"/><path d="M201 111 L209 116 L201 121Z"/><path d="M240 158 L245 150 L250 158Z"/></g>
+      <rect x="211" y="83" width="153" height="66" rx="9" fill="#d9eee7" stroke="#467f76" stroke-width="1.5"/>
+      <g fill="#183e37" font-size="15" text-anchor="middle"><text x="288" y="111">同一个主存</text><text x="288" y="133">DMA 缓冲区</text></g>
+      <g fill="currentColor" font-size="14"><text x="146" y="22">进程页表</text><text x="145" y="104">内核映射</text><text x="146" y="192">总线 / IOMMU</text><text x="5" y="260">箭头表示地址如何到达内存，没有搬运数据</text></g>
+    </svg><div class="narrow-figure"><strong>同一块 DMA 内存的三个入口</strong><dl><dt>进程</dt><dd>用户虚拟地址 → 当前进程的页表 → 已映射的缓冲区</dd><dt>驱动</dt><dd>内核虚拟地址 → 内核映射 → 同一缓冲区</dd><dt>设备</dt><dd>设备的 DMA 地址 → 总线映射，可能经过 IOMMU → 同一缓冲区</dd></dl></div>
+    <figcaption>从右往左读。要给另一个参与者访问同一缓冲区，必须建立适合它的地址映射。把第一行的指针值直接填到第三行的寄存器，缺少设备侧的地址转换约定。</figcaption>
+  </figure>
+  <h3>为什么请求 2048 字节也能通过 4096 字节的检查？</h3>
+  <p>Day30 先用 <code>dma_alloc_coherent()</code> 为设备分配主存，驱动拿到一个供 CPU 访问的指针和一个写给设备的 DMA 地址。进程对设备文件调用 <code>mmap()</code> 时，驱动接到的是一段描述进程虚拟地址范围及属性的 VMA。驱动核对 <code>vm_pgoff</code>，再用 <code>vm_end - vm_start</code> 核对长度，最后交给 <code>dma_mmap_coherent()</code> 建立用户映射。记录中的系统按 4096 字节页处理请求，用户传入 2048，驱动看到的区间已经向上取整为一页。要在这样的环境检验长度拒绝路径，可以预测请求 4097 会覆盖两页，再对照驱动实际收到的长度和 errno。记录已经验证非零页偏移被拒绝，4097 是另一个待验证的输入。</p>
+  <h3>映射成功以后，谁保证页还能用？</h3>
+  <p>建立映射省下了用户态与驱动态之间每一次显式复制，同一缓冲区的写入时机仍需协调。CPU 填好内容后才能把任务交给设备，设备完成后 CPU 才能消费结果。coherent 描述 CPU 与设备对共享内存的缓存可见性，描述符字段的发布顺序以及 DMA 是否已经完成仍有各自的协议。Day29 的 EDU 驱动通过设备寄存器启动 DMA 并检查执行状态。另一类设计会把进程已有的用户页交给设备长期使用，此时要先取得适当的页引用或固定页，建立 DMA 映射，等设备停用后解除映射并释放页。Day30 选择的是驱动分配缓冲区、再映射给进程，读代码时应沿这条实际生命周期追踪。</p>
+  <p>DPDK 的 EAL 把类似的地址问题移到程序启动阶段。典型 hugepage 配置用更少的页表项覆盖相同大小的内存，同样数量的 TLB 翻译缓存项可以覆盖更大范围。收包时，PMD 能把适合设备使用的 IOVA 填入描述符，CPU 拿到 mbuf 后通过自己的虚拟地址读包。IOVA 的选取取决于运行模式和设备映射。一个池跨越多页时，页大也不足以推出整个池的物理地址连续，更不能仅凭 hugepage 配置认定整条收发路径都没有复制。</p>
+  <p>源码与实测记录可按地址建立的顺序阅读。<a href="../../../foundation/day29/driver/day29_edu_dma.c">Day29 的 DMA 地址与启动寄存器</a> · <a href="../../../foundation/day30/driver/day30_edu_mmap.c">Day30 的 VMA 检查与映射</a> · <a href="../../../foundation/day30/docs/07_TEST_RESULT_ANALYSIS.md">2048 字节请求的实测解释</a> · <a href="../../../track-dpdk/docs/fundamentals/02_CORE_OBJECTS_AND_MEMORY.md">EAL、内存池与 mbuf</a></p>
+</section>
+<section id="dma"><h2>一块 RAM 可以同时有 CPU 指针和设备地址</h2>
+<p>CPU 执行 load/store 时使用自己的虚拟地址；驱动向设备描述缓冲时交付设备可用的 DMA 地址。IOMMU 存在时可以再做地址翻译。即便某台机器上两种地址的数值刚好相近，也不能据此互换。设备寄存器则在另一类窗口中，驱动通过映射的 BAR 向设备发控制命令，待搬运的字节通常放在主存缓冲中。</p>
+<figure class="k-diagram"><div class="mem-model"><b>CPU 读写 · dma_virt</b><b>设备搬运 · dma_handle</b><i>虚拟地址经 CPU 映射 ↓</i><i>由 DMA API 建立的设备视图 ↓</i><strong class="ram">同一段 RAM · 源区与目标区按偏移区分</strong></div><figcaption>Day29 在主存里先填源区，送到 EDU 的内部缓冲，再从设备搬回目标区。两次中断对应两次通知，逐字节比对才验证内容。</figcaption></figure>
+<p>地址正确只解决“去哪儿”。还要解决“先写哪些字段、何时允许另一方读取、何时可以复用”。一致性 DMA 让双方能观察对方的更新，但描述符发布仍有顺序要求；流式 DMA 还要遵守映射方向及访问阶段。Stage04 的接收槽先挂好缓冲，处理完成后解除映射并上送，再尝试为下次接收补位。环上的位置与被它指向的 skb 可以有完全不同的寿命。</p>
+<p class="sources"><a href="../../../foundation/day29/driver/day29_edu_dma.c">EDU 往返与内容校验</a> · <a href="../../../netdev/stage04_ring_dma/driver/netdev_stage04.c">流式映射与回收</a> · <a href="https://docs.kernel.org/core-api/dma-api-howto.html">Linux DMA API 原理参考（联网原文）</a></p></section>
+<section id="receive"><h2>一帧进了网卡，socket 读者什么时候才有数据？</h2>
+<p>在典型中断驱动的内核 RX 路径中，需要处理的内容先出现在接收队列。设备按配置发通知，驱动安排 NAPI。poll 在 RX 预算内取包、构造或接手 skb，随后把它交给网络栈。以交付本机的普通 UDP 包为例，内核还要解析协议并找到 socket，读者随后才能从接收队列获得载荷。途中被过滤、交给 XDP 或转发的帧会走其他分支。</p>
+<p>把本机普通 IPv4/UDP 单播的路径放大一层。Stage03 为 skb 设置链路层协议，在 NAPI 模式调用 <code>netif_receive_skb()</code> 交给内核。若输入确为 IPv4，IP 层检查报头并作路由判断，判为本地交付的 UDP 数据报才继续按地址、端口等条件查找 socket。找到可接收的 socket 并成功排队以后，等待者才有机会取走数据。Stage03 的自定义以太类型测试帧本身不构成这份 UDP 投递证据。要查“驱动收到但进程没读到”，可先比对帧的 EtherType、目的地址和端口，再拿接收端的序号验证最后一次交付。</p>
+<p>一个中断、一次 poll、一个 skb 和一次 recv 调用都可能对应不同数量。原因包括通知合并、poll 预算、GRO 聚合以及应用的读取节奏。典型 NAPI 回调由软中断路径驱动，也存在 threaded NAPI 或 busy polling 配置。判断某个实验时先找它的触发方式。Stage03 的 pending_rxq 是教学软件队列，不能把它计为实卡硬件中断。</p>
+<figure class="k-diagram"><div class="case-grid"><div><b>沿执行上下文读</b><p>IRQ / 调度 NAPI → 驱动 poll → 网络栈 → 等待 socket 的进程</p></div><div><b>沿数据对象读</b><p>接收缓冲 → skb → UDP socket 接收队列 → 应用的载荷缓冲</p></div></div><figcaption>在对应位置选观察点：队列完成说明驱动可取，poll 计数表示执行过回调，应用的序号才标识哪份内容送达。</figcaption></figure>
+<p>对照 DPDK 时，保留“谁投递并取走缓冲”这一问，将 NAPI 与 socket 换成 PMD 与应用轮询循环。pcap PMD 从文件取输入，不能把这一分支画成真实 NIC 的 DMA。<a href="dpdk.html#burst">跟到 PMD 提交与回收</a></p>
+<p class="sources"><a href="../../../netdev/stage03_napi_poll/driver/netdev_stage03.c">教学驱动的 poll</a> · <a href="../books/track-real-driver/lab-virtio-net-source-dive.html">virtio_net 实际源码对照</a> · <a href="https://docs.kernel.org/networking/napi.html">Linux NAPI 文档（联网原文）</a></p></section>
+<section id="sync">
+  <h2>一次中断打断持锁代码，谁还有机会把锁释放？</h2>
+  <p>判断一个回调该用什么锁，先问它如何开始、能否睡眠、还会被谁同时进入。进程上下文来自任务，允许睡眠的代码可以在等待 mutex 时让调度器去运行别的任务。硬中断到达时会打断当前 CPU 正在执行的工作，被打断的任务只有等处理函数返回才有机会继续。普通 Linux 的网络软中断可以承接 NAPI poll，用预算限制一次处理的包数。即使某次软中断由 <code>ksoftirqd</code> 执行，poll 仍须遵守其回调上下文的限制。抢占决定任务何时让出 CPU，中断到达和另一颗 CPU 同时访问共享对象则是另外两个问题。</p>
+  <figure class="k-diagram">
+    <svg viewBox="0 0 370 267" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="sync-fig-title sync-fig-desc" style="width:100%;max-width:30rem;height:auto;display:block;margin:auto;font-family:system-ui,sans-serif">
+      <title id="sync-fig-title">同一 CPU 上，共享一把自旋锁时的中断时序</title>
+      <desc id="sync-fig-desc">普通自旋锁持有人在临界区被本地硬中断打断，处理函数也在等锁，双方无法前进。先保存并关闭本地中断后再持锁，可以等解锁后处理到达的中断。</desc>
+      <g fill="#e7effa" stroke="#627d9e"><rect x="3" y="7" width="178" height="248" rx="10"/><rect x="189" y="7" width="178" height="248" rx="10" fill="#dff0e8" stroke="#57816c"/></g>
+      <g fill="#203d5b" font-size="15" text-anchor="middle"><text x="92" y="34" font-weight="bold">临界区允许本地中断</text><text x="92" y="71">任务取锁</text><text x="92" y="88">↓</text><text x="92" y="114">IRQ 打断任务</text><text x="92" y="132">↓</text><text x="92" y="157">处理函数等同一把锁</text><text x="92" y="187">↓</text><text x="92" y="214">持锁任务无法返回</text><text x="92" y="235">两边都无法前进</text></g>
+      <g fill="#234536" font-size="15" text-anchor="middle"><text x="278" y="34" font-weight="bold">先保存并关本地中断</text><text x="278" y="71">任务取锁</text><text x="278" y="88">↓</text><text x="278" y="114">IRQ 等待处理</text><text x="278" y="132">↓</text><text x="278" y="157">任务解锁、恢复中断</text><text x="278" y="187">↓</text><text x="278" y="214">处理函数运行</text><text x="278" y="235">可以取得同一把锁</text></g>
+    </svg><div class="narrow-figure"><strong>任务和本地 IRQ 争用同一把锁</strong><dl><dt>允许中断</dt><dd>任务取锁 → 硬中断打断任务 → 处理函数等待同一把锁 → 任务无法恢复并解锁</dd><dt>保存并关闭本地中断</dt><dd>先关闭本地中断并取锁 → 任务解锁并恢复原状态 → 待处理的 IRQ 才运行并取锁</dd></dl></div>
+    <figcaption>左列是反事实推演，前提是中断路径确实获取同一把锁。右列的 irqsave 管本 CPU 的中断重入，自旋锁还承担其他 CPU 之间的互斥。解锁时恢复进入前保存的中断状态。</figcaption>
+  </figure>
+  <h3>哪些工作应当挪出临界区？</h3>
+  <p>Day25 在 EDU 中断处理函数中用 <code>spin_lock_irqsave()</code> 更新共享的中断统计，然后解锁。要维持多个字段作为同一次事件的快照，就需要所有相关访问者遵守同样的保护约定。把单个计数器改为原子操作只能保证该计数的更新。Day11 面对另一个约束：处理每一批事件可能主动等待。它在中断入口累加待办并 <code>queue_work()</code>，工作线程用 <code>atomic_xchg()</code> 一次取走一批，再执行可睡眠的处理。多次中断可能合并到一次工作执行，所以观察时应比较事件总量与处理批数。Stage03 的 NAPI 教学设备也把处理分段，poll 的执行预算和是否还有积压决定何时继续轮询，不能照搬工作线程中可睡眠的做法。</p>
+  <h3>新指针已经发布，旧对象为什么还可能有人用？</h3>
+  <p>设想控制路径完成新配置的初始化并替换全局指针。发布顺序要保证看到新指针的读者也看得到已初始化的字段。与此同时，另一个读者可能在替换之前已经把旧指针读入寄存器，读旧对象的最后一个字段可以发生在替换之后。RCU 的发布与读取原语配合读侧保护解决可见性，旧对象的回收还须等待相关旧读者离开，或交给具有相应生命周期保证的引用释放机制。Stage14 可以直接找到用 <code>rcu_assign_pointer()</code> 发布 XDP 程序、用 <code>rcu_dereference()</code> 读取以及归还程序引用的代码。这里用两位读者的时间关系解释原理，具体的 BPF 程序销毁应继续沿内核的引用释放路径追踪。</p>
+  <p>对照这四处实现，分别找出被推迟的工作、锁保护的字段、poll 的退出条件和最后一次引用归还。<a href="../../../foundation/day11/demo_irq_wq.c">Day11 的 IRQ 与工作队列</a> · <a href="../../../foundation/day25/driver/day25_edu_irq.c">Day25 的中断状态保护</a> · <a href="../../../netdev/stage03_napi_poll/driver/netdev_stage03.c">Stage03 的软件设备与 NAPI</a> · <a href="../../../netdev/stage14_xdp_basics/driver/netdev_stage14_soft.c">Stage14 的 XDP 程序指针</a></p>
+</section>
+<section id="lifetime"><h2>关掉入口以后，为什么还不能马上释放队列？</h2>
+<p>“别人不能再开始”和“已经开始的人已结束”是两件事。以 Stage03 的停止路径为例，先停止发队列，再禁用 NAPI，最后才排空 pending_rxq 并释放剩余 skb。若顺序倒过来，原先获得调度权的 poll 仍可能访问这条队列。锁解决的是一段临界区内谁能改字段；停止协议解决的是未来何时彻底没有访问者。</p>
+<p>带着同一个问题读 Gateway：主线程停止生产，worker 仍需又读一次队列以收下最后发布的请求；见到正确的批尾完成后才能回收 staging 槽。再看块层规划，request 的 tag 也要在相应请求完成后才能重用。三种代码或设计的对象不同，都必须能指出“哪一份证据授权了复用”。</p>
+<p class="sources"><a href="../../../netdev/stage03_napi_poll/driver/netdev_stage03.c">stage03_stop</a> · <a href="../../../projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c">stop 后的尾项复查</a> · <a href="../books/track-block-io/lab-simple-ramdisk.html">块 I/O 的规划边界</a></p></section>
+<section id="evidence"><h2>哪一行日志能为你的解释作证？</h2>
+<p>设应用没收到最后一帧。先在发送侧记下唯一序号，再沿驱动 RX、分类、socket 或独立用户态路径收窄区间。若缺的是处理机会，观察 IRQ、NAPI 或 worker 的执行；若缺的是可写内存，观察补缓冲与未归还对象。记录零命中前，先让探针在已知会经过该钩子的流量上命中一次。</p>
+<p>仓库中的跨路径报告就是一个具体反例：软件 PMD 的 RX/TX 有数，一轮 bpftrace 因缺少运行条件而跳过。报告表格里的内核零值没有对应的有效采样，不能拿来量化内核路径。读原始日志和验证观察点是这一步的实验内容。</p>
+<p class="sources"><a href="../../../project-linux-network-data-plane/records/20260607_170220-cross-trace/bpftrace_watcher.log">当轮 watcher 日志</a> · <a href="../books/project-linux-network-data-plane/index.html">完整证据判读</a> · <a href="dpdk.html#measurement">换到 DPDK 的计数口径</a></p></section>
+</main><footer><nav><a href="../atlas.html#lookup">查找具体项目</a><a href="#top">回到页首</a></nav></footer></body></html>

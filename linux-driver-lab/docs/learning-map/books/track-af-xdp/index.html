@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AF_XDP · 内核与应用共享帧 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">linux-driver-lab / track-af-xdp</p><h1>AF_XDP · 内核与应用共享帧</h1><p class="dek">同一个帧地址在 XDP、RX、TX 和完成环之间如何交接？</p></div><section><h2>这一册怎样读</h2><p>从 XDP 动作开始，引入 XSKMAP、socket 与 UMEM，再比较模式和实现反射。每个子项目都会回答一次“此时谁能重用这块内存”。</p><ol class="road" aria-label="本册学习路线"><li><a href="lab-xdp-redirect-basics.html">选择动作</a></li><li><a href="lab-af-xdp-socket-rings.html">取帧与归还</a></li><li><a href="lab-af-xdp-zero-copy-vs-copy.html">验证绑定条件</a></li><li><a href="project-af-xdp-mini-forwarder.html">等待发送完成</a></li></ol><p class="prose">先看动作实验中 REDIRECT 计数增加却回退 PASS，再去下一项看用户态真正从 RX 环取出的描述符。只有把两个观察点连上，才能证明交付。</p></section>
+<section id="volume-principle"><h2>XDP 的重定向动作、RX 上的地址和 TX 完成，能否用同一个数量表示？</h2><p>XDP 程序可以先计入“打算重定向”，随后查 XSKMAP 时因没有 socket 而回退。真正交付给用户后，RX 环给出 UMEM 帧的位置和长度；如果选择反射，这块内存还要从接收责任转成发送责任。等待 COMPLETION 返回地址，再投入 FILL，才能避免后续收包覆盖尚在发送的内容。</p><ol class="road"><li><a href="lab-xdp-redirect-basics.html">认识动作意图与空 XSKMAP 的回退</a></li><li><a href="lab-af-xdp-socket-rings.html">从 RX 描述符找到实际帧地址</a></li><li><a href="project-af-xdp-mini-forwarder.html">沿 TX 完成把地址送回 FILL</a></li></ol><p class="read-across">在 dry-run 中观察到 REDIRECT 分支 3 次，不能拿这 3 次冒充用户收到 3 帧。反射实验的 rx=3、tx=3、comp=3 才分别来自三次交接。</p></section><section><h2>子项目阅读顺序</h2><ul class="group-list">
+<li><div><a href="lab-xdp-redirect-basics.html">让同一个收包入口做出三种决定</a><span class="unit-name">lab-xdp-redirect-basics</span></div><span class="sub">统计里出现 REDIRECT，为什么用户程序仍可能一个包都没收到？</span></li>
+<li><div><a href="lab-af-xdp-socket-rings.html">跟着一个 UMEM 帧地址走完收包</a><span class="unit-name">lab-af-xdp-socket-rings</span></div><span class="sub">应用释放了 RX 环的槽位，为什么空闲缓冲还要专门交回去？</span></li>
+<li><div><a href="lab-af-xdp-zero-copy-vs-copy.html">区分 XDP 挂载模式与 socket 搬运模式</a><span class="unit-name">lab-af-xdp-zero-copy-vs-copy</span></div><span class="sub">native XDP 能跑，是否已经证明网卡可以直接写用户内存？</span></li>
+<li><div><a href="project-af-xdp-mini-forwarder.html">反射一帧以后，何时才能复用它？</a><span class="unit-name">project-af-xdp-mini-forwarder</span></div><span class="sub">同一个 UMEM 帧从 RX 转到 TX 后，为什么不能立刻回填 FILL？</span></li>
+<li><div><a href="project-af-xdp-track-summary.html">从四个实验拼出一条 AF_XDP 证据链</a><span class="unit-name">project-af-xdp-track-summary</span></div><span class="sub">一张 veth 测试表里，哪些数字能证明重定向、交付、回收分别发生过？</span></li></ul></section><section><h2>本目录的配套材料</h2><ul class="support"><li><a href="../../../../track-af-xdp/README.md">本目录原始导读</a></li><li><a href="../../../../track-af-xdp/docs/fundamentals/README.md">专题知识底座与原理图</a></li><li><a href="../../../../track-af-xdp/tests/TEST_FLOW.md">测试流程与验收项</a></li></ul></section><section><h2>接着可以读</h2><ul class="related"><li><a href="../netdev/index.html">网络驱动 · 从 skb 到 XDP</a></li><li><a href="../track-dpdk/index.html">DPDK · 用户态如何接管一批包</a></li><li><a href="../track-ebpf-observability/index.html">eBPF · 在正确的地方计数</a></li><li><a href="../../index.html#paths">回到连续图解</a></li></ul></section>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

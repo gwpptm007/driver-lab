@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把 DPDK、RDMA 和 DPU 能力放回同一张图 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">综合项目 · 从软件交付到实卡复验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">projects/project-network-acceleration-portfolio</p><h1>把 DPDK、RDMA 和 DPU 能力放回同一张图</h1><p class="dek">两个数据面项目都写了“完成”，对照时应先问什么？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">软件实验结论</b>
+<span class="map-verb">回溯</span>
+<b class="map-node">DPDK 与 RDMA 原始记录</b>
+<span class="map-verb">界定</span>
+<b class="map-node">实卡复验条件</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>怎样用同一条规则判断处理工作究竟在 CPU 还是在网卡？</h2>
+<p>CPU 收到包后查表并计数，可以正确执行规则。目标若是让 NIC 或 DPU 承担匹配动作，则还要沿另一条控制路径准备端口、安装硬件规则，并确保流量能从适用的入口经过。即使软件与设备最后都把包送到了同一出口，执行位置仍有区别。</p><p>故意设计正、负两组输入，保持端口、规则和时窗固定。命中输入应使相应规则的计数变化，非命中输入则应走约定的其他路径。与此同时取两端的包标识和主机软件计数，判断规则执行与业务交付是否一起成立。仅凭一次 CPU 利用率下降无法排除输入变少、丢包或调度变化。</p>
+<figure class="depth-figure"><figcaption>同一业务判断的三层证据</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一业务判断的三层证据</title><desc id="plate-desc">控制面，主机可看到：安装返回与规则标识，设备或对端还要提供：确认适用的域、端口及可查询状态。数据面，主机可看到：入口流量与软件命中数，设备或对端还要提供：同一规则的设备命中增量。交付，主机可看到：本地队列与应用计数，设备或对端还要提供：同一输入的对端收包或预期丢弃</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">主机可看到</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">设备或对端还要提供</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">控制面</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">安装返回与规则标识</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">确认适用的域、端口及可查询状态</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">数据面</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">入口流量与软件命中数</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">同一规则的设备命中增量</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">交付</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">本地队列与应用计数</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">同一输入的对端收包或预期丢弃</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>控制面</h4><dl><dt>主机可看到</dt><dd>安装返回与规则标识</dd><dt>设备或对端还要提供</dt><dd>确认适用的域、端口及可查询状态</dd></dl></div><div class="lane-step"><h4>数据面</h4><dl><dt>主机可看到</dt><dd>入口流量与软件命中数</dd><dt>设备或对端还要提供</dt><dd>同一规则的设备命中增量</dd></dl></div><div class="lane-step"><h4>交付</h4><dl><dt>主机可看到</dt><dd>本地队列与应用计数</dd><dt>设备或对端还要提供</dt><dd>同一输入的对端收包或预期丢弃</dd></dl></div></div><p class="figure-note">这是作品集的硬件复验设计。是否具备计数能力及可见字段取决于真实设备。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>保持相同流量，只比较启用该规则前后的命中与非命中两组，另设一个完全不匹配的输入。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　若指定规则承担匹配，它的硬件计数应按匹配组改变；输出结果以及 CPU 是否少做工作仍须分别观测。</p><p><strong>核对</strong>　用作品集的实卡地图填表，软件 pcap、RXE 记录填在相应软件栏，硬件栏待设备可用时复核。</p></details></div>
+<p class="sources"><a href="../../../../projects/project-network-acceleration-portfolio/docs/02_DPDK_RDMA_COMPARISON.md">数据对象与完成语义对照</a> · <a href="../../../../projects/project-network-acceleration-portfolio/tests/EVIDENCE_INDEX.md">各结论的证据来源</a> · <a href="../../../../projects/project-network-acceleration-portfolio/docs/06_SMARTNIC_DPU_MAP.md">真实设备复验条件</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#measurement">计数、耗时与远端完成</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>DPDK 处理包缓冲，RDMA 操作用工作请求描述一段远端内存。二者都出现队列和完成事件，但观测对象、完成条件、设备能力各不相同。作品集把这些差异落实到结果与复验条件。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>先从 DPDK 取一列 RX/TX 计数，写出输入 pcap、交付给哪个 PMD、谁负责释放缓冲。</li>
+<li>再从 RDMA 选一个 CQE，注明 QP、操作类型、源缓冲何时可重用，以及目标内容在哪里得到独立验证。</li>
+<li>最后加入实卡复验一栏，写出需要的设备和命中计数。例如只用软件规则处理过流量，仍要另取证才能断言硬件承担了该动作。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>| 数据单位 | packet / mbuf | WR / WQE / CQE，数据落在 MR |</code></pre><figcaption>同样给队列交工作，DPDK 按包计，RDMA 按工作请求计。先确定数据单位再比较。</figcaption></figure><p class="cite"><a href="../../../../projects/project-network-acceleration-portfolio/docs/02_DPDK_RDMA_COMPARISON.md">02_DPDK_RDMA_COMPARISON.md</a> · 第 14–14 行</p></section>
+<section><h2>怎么验证</h2><p>任选作品集的一条结论，从 EVIDENCE_INDEX 回到实验记录，把拓扑、输入和失败分支说清。再对照 SmartNIC/DPU 章节找出哪些证据仍需设备。</p>
+<p class="boundary"><strong>证据范围</strong>　跨项目对照提供技术解释，不能用不同实验的数值拼成同一台硬件的吞吐或端到端延迟。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../projects/project-network-acceleration-portfolio/docs/02_DPDK_RDMA_COMPARISON.md">数据对象与完成语义对照</a><small>02_DPDK_RDMA_COMPARISON.md</small></li>
+<li><a href="../../../../projects/project-network-acceleration-portfolio/tests/EVIDENCE_INDEX.md">各结论的证据来源</a><small>EVIDENCE_INDEX.md</small></li>
+<li><a href="../../../../projects/project-network-acceleration-portfolio/docs/06_SMARTNIC_DPU_MAP.md">真实设备复验条件</a><small>06_SMARTNIC_DPU_MAP.md</small></li>
+<li><a href="../../../../projects/project-network-acceleration-portfolio/docs/learning/index.html">作品集原有证据走读</a><small>index.html</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="project-dpdk-rdma-gateway.html">上一课 · 把本地 UDP 载荷交付到远端槽位</a></li><li><a href="learning-tools.html">下一课 · 原有项目阅读器怎样连到真实源码</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">综合项目 · 从软件交付到实卡复验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

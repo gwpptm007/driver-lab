@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从 ens192 到 DPDK 端口 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">DPDK · 用户态如何接管一批包</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-dpdk/lab-vmxnet3-testpmd</p><h1>从 ens192 到 DPDK 端口</h1><p class="dek">为什么 Linux 中的网卡名消失了，testpmd 却还能看到端口？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">测试口 ens192</b>
+<span class="map-verb">按 PCI 地址定位</span>
+<b class="map-node">vmxnet3 内核驱动</b>
+<span class="map-verb">改绑专用测试口</span>
+<b class="map-node">uio_pci_generic</b>
+<span class="map-verb">由 PMD 探测</span>
+<b class="map-node">testpmd Port 0</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>EAL 已经枚举到 PCI 端口，网卡为什么还可能收不到第一帧？</h2>
+<p>把启动分成两个平面看。设备原由 Linux 的 vmxnet3 驱动创建 net_device，应用通过内核收包。将专用测试功能绑定到 uio_pci_generic 后，PCI 地址仍在，Linux 网络接口会消失。EAL 通过这个 PCI 功能识别 PMD，testpmd 才能配置用户态端口、队列与包池。</p><p>轮询开始时，PMD 必须从配置好的队列看到设备已完成的接收描述符，才有 mbuf 返回给应用。设备枚举、link up、应用进入主循环分别是三个先决条件；没有输入流量，或接收队列在当前虚拟硬件上不能正常工作，这三项都成立时 RX 仍可为零。</p>
+<figure class="depth-figure"><figcaption>同一个 PCI 功能在三个观察窗口中的身份</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一个 PCI 功能在三个观察窗口中的身份</title><desc id="plate-desc">绑定前，Linux 设备侧：vmxnet3 维护 ens192，DPDK 进程侧：尚无对应 ethdev。绑定切换，Linux 设备侧：UIO 认领相同 BDF，DPDK 进程侧：EAL 能探测设备。启动队列，Linux 设备侧：内核网络栈不再从 ens192 收包，DPDK 进程侧：testpmd 能显示端口信息。测试流量，Linux 设备侧：观察虚拟网段与对端是否发出，DPDK 进程侧：指定端口 RX 增量才证明取到帧</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">Linux 设备侧</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">DPDK 进程侧</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">绑定前</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">vmxnet3 维护 ens192</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">尚无对应 ethdev</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">绑定切换</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">UIO 认领相同 BDF</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">EAL 能探测设备</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">启动队列</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">内核网络栈不再从 ens192 收包</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">testpmd 能显示端口信息</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">测试流量</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">观察虚拟网段与对端是否发出</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">指定端口 RX 增量才证明取到帧</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>绑定前</h4><dl><dt>Linux 设备侧</dt><dd>vmxnet3 维护 ens192</dd><dt>DPDK 进程侧</dt><dd>尚无对应 ethdev</dd></dl></div><div class="lane-step"><h4>绑定切换</h4><dl><dt>Linux 设备侧</dt><dd>UIO 认领相同 BDF</dd><dt>DPDK 进程侧</dt><dd>EAL 能探测设备</dd></dl></div><div class="lane-step"><h4>启动队列</h4><dl><dt>Linux 设备侧</dt><dd>内核网络栈不再从 ens192 收包</dd><dt>DPDK 进程侧</dt><dd>testpmd 能显示端口信息</dd></dl></div><div class="lane-step"><h4>测试流量</h4><dl><dt>Linux 设备侧</dt><dd>观察虚拟网段与对端是否发出</dd><dt>DPDK 进程侧</dt><dd>指定端口 RX 增量才证明取到帧</dd></dl></div></div><p class="figure-note">以 PCI 地址对齐前后两侧；端口号仅在一次 DPDK 进程内有意义。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>推演一次没有任何外部流量的启动，与相同配置下向专用测试口注入已知帧做对照。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　两轮都可能出现同样的端口和链路状态。只有第二轮具备“期望 RX 增加”的输入条件；若仍为零还要排查接收链路。</p><p><strong>核对</strong>　对照该轮 SUMMARY 的绑定前后状态和 port stats。后续真实测试报告另列 PASS_TX 与 BLOCKED_RX，可检查两次结论的环境。</p></details></div>
+<p class="sources"><a href="../../../../track-dpdk/lab-vmxnet3-testpmd/records/20260426_212251-vmxnet3-testpmd/SUMMARY.md">首次 testpmd 的配置与计数</a> · <a href="../../../../track-dpdk/docs/fundamentals/09_ETHDEV_CAPABILITY_AND_PORT_CONFIG.md">端口能力与队列启动</a> · <a href="../../../../track-dpdk/project-user-space-fastpath/records/realtest_vmxnet3_pcap_20260610_225500/REALNIC_TEST_REPORT.md">后续真实网卡收发证据</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#setup">EAL、设备绑定与建队列</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>同一个 PCI 功能在同一时刻由一个内核驱动认领。实验把专用测试口交给 UIO 后，用户进程里的 VMXNET3 PMD 通过它访问设备。Linux 的网络接口名和 DPDK 的 port ID 各自属于不同的接口体系。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从 PCI 地址定位测试口，记录当前内核驱动与管理口；同一块卡换驱动后地址仍可用来核对身份。</li>
+<li>查看实验的绑定前后记录，目标设备的驱动从 vmxnet3 变为 uio_pci_generic，这时原来的 ens192 不再出现在 ip link 中。</li>
+<li>跟 testpmd 的 EAL 初始化、大页内存和端口日志，最后看 PMD 报告的 RX/TX 计数。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>- bind 前 driver：vmxnet3
+- bind 后 driver：uio_pci_generic
+- testpmd 是否启动：✅ 成功启动，EAL/PMD/Port 均正常
+- stats 是否输出：✅ TESTPMD.log 输出正常（RX/TX=0 因无对端流量）</code></pre><figcaption>比较同一设备绑定前后的驱动名，再看 testpmd 启动后的端口计数，就能将接管与实际收发分别验收。</figcaption></figure><p class="cite"><a href="../../../../track-dpdk/lab-vmxnet3-testpmd/records/20260426_212251-vmxnet3-testpmd/SUMMARY.md">SUMMARY.md</a> · 第 40–43 行</p></section>
+<section><h2>怎么验证</h2><p>旧记录显示端口已启动，收发计数均为 0。核对同一个 PCI 地址，可以同时解释接口消失和 DPDK 端口出现。</p>
+<p class="boundary"><strong>证据范围</strong>　记录验证了 VMware 客户机中的端口接管和程序启动。该次没有对端流量，端口可枚举并不能给出吞吐或收包结论。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-dpdk/lab-vmxnet3-testpmd/scripts/02_bind_vmxnet3.sh">测试口绑定流程</a><small>02_bind_vmxnet3.sh</small></li>
+<li><a href="../../../../track-dpdk/lab-vmxnet3-testpmd/records/20260426_212251-vmxnet3-testpmd/SUMMARY.md">绑定前后及端口统计</a><small>SUMMARY.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-vhost-user-basic.html">下一课 · 先让 vhost 后端就绪</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">DPDK · 用户态如何接管一批包</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

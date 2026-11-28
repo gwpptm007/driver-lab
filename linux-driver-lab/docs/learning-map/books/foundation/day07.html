@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把第一周变成别人能复现的实验 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day07</p><h1>把第一周变成别人能复现的实验</h1><p class="dek">怎样让另一个人知道失败发生在构建、启动还是驱动回调？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">内核与 BusyBox 路径</b>
+<span class="map-verb">交给构建脚本</span>
+<b class="map-node">可启动的实验环境</b>
+<span class="map-verb">重走字符设备链</span>
+<b class="map-node">W1 复现记录</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>换一台构建机后，怎样知道跑的是同一套驱动实验？</h2>
+<p>运行现场有三层身份。宿主负责交叉或本机构建，QEMU 启动指定内核，guest 从 rootfs 取得工具和模块。即使宿主编译成功，guest 加载的仍取决于打包进镜像的文件。Day07 把这些输入和相对路径固定下来，让后来者能沿装载对象回到构建来源。</p><p>第一周几种证据也有各自的出处。设备节点证明注册路径到位，用户程序返回值说明一次操作完成，dmesg 记录的是内核看到的事件。复盘时按产生它的层次标记输出，才能辨认“找不到文件”发生在构建机还是 guest，更能判断同名模块是否是刚构建的版本。</p>
+<figure class="depth-figure"><figcaption>由哪一层负责哪一件事</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">由哪一层负责哪一件事</title><desc id="plate-desc">准备，构建机：定位目标内核构建树，guest 引导环境：准备对应 rootfs，驱动运行现场：驱动尚未加载。打包，构建机：编译模块与测试程序，guest 引导环境：把文件带入镜像，驱动运行现场：启动后可检查文件。验证，构建机：保留构建参数，guest 引导环境：查看运行内核与工具，驱动运行现场：观察节点、回调与日志</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">构建机</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">guest 引导环境</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">驱动运行现场</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">准备</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">定位目标内核构建树</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">准备对应 rootfs</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">驱动尚未加载</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">打包</tspan></text><rect x="164" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">编译模块与测试程序</tspan></text><rect x="427" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">把文件带入镜像</tspan></text><rect x="690" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v43" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">启动后可检查文件</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">验证</tspan></text><rect x="164" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">保留构建参数</tspan></text><rect x="427" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 197 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">查看运行内核与工具</tspan></text><rect x="690" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 197 v43" stroke="#825028" stroke-width="3"/><text x="705" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">观察节点、回调与日志</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>准备</h4><dl><dt>构建机</dt><dd>定位目标内核构建树</dd><dt>guest 引导环境</dt><dd>准备对应 rootfs</dd><dt>驱动运行现场</dt><dd>驱动尚未加载</dd></dl></div><div class="lane-step"><h4>打包</h4><dl><dt>构建机</dt><dd>编译模块与测试程序</dd><dt>guest 引导环境</dt><dd>把文件带入镜像</dd><dt>驱动运行现场</dt><dd>启动后可检查文件</dd></dl></div><div class="lane-step"><h4>验证</h4><dl><dt>构建机</dt><dd>保留构建参数</dd><dt>guest 引导环境</dt><dd>查看运行内核与工具</dd><dt>驱动运行现场</dt><dd>观察节点、回调与日志</dd></dl></div></div><p class="figure-note">沿三列检查可以把环境准备问题与回调实现问题分开。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>设想同名 demo.ko 已重新构建，但 rootfs 里仍是旧文件。先写下能区分新旧的一个可见行为。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　宿主文件时间变化不会自动改变 guest 行为，旧镜像仍可能成功装载并打印旧输出。</p><p><strong>核对</strong>　核对构建输入、打包路径和 guest 内模块标识，最后用有区分度的读写用例验证。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day07/README.md">首周复现提纲</a> · <a href="../../../../foundation/day07/docs/04_DEEP_LEARNING.md">各日知识关系</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>复现要给出输入、操作和可见结果。Day07 把前六天按依赖顺序整理，可从最早缺失的现象往回定位。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>按仓库说明确认 kernel-src 位置、内核构建树和 BusyBox 根文件系统。</li>
+<li>选择 Day01 复现模块装载和节点创建，再用 Day02 的工具验证 ioctl。</li>
+<li>按主题回看开关、状态快照、阻塞唤醒和 Day06 回归，给每一项标出可检查的结果。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>
+- 优先使用仓库相对路径
+- 兼容历史上的 `/home/wq7/workspace/kernel-src/...` 旧路径
+- 支持环境变量 `KDIR`、`BUSYBOX_DIR`
+</code></pre><figcaption>目录位置可以改变，而内核构建树与 BusyBox 仍须明确指定，这两条路径决定另一台机器能否复现。</figcaption></figure><p class="cite"><a href="../../../../foundation/day07/README.md">README.md</a> · 第 46–50 行</p></section>
+<section><h2>怎么验证</h2><p>让读者只用说明定位 build.sh 的工作目录、设备节点和验证命令，再用一份自己的输出与说明核对。</p>
+<p class="boundary"><strong>证据范围</strong>　本日交付是第一周导读与复盘。装载次数和具体驱动行为要回到相应日的实现与记录。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day07/README.md">首周复现提纲</a><small>README.md</small></li>
+<li><a href="../../../../foundation/day07/docs/04_DEEP_LEARNING.md">各日知识关系</a><small>04_DEEP_LEARNING.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day06.html">上一课 · 用反复装卸和并发读写验收字符设备</a></li><li><a href="day08.html">下一课 · platform 总线怎样把设备交给驱动</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

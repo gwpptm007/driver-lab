@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>在 ARM64 guest 中重走 Stage04 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">netdev/stage06_arm64_migration</p><h1>在 ARM64 guest 中重走 Stage04</h1><p class="dek">交叉编译得到 .ko 后，还差什么才能证明它能收包？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">ARM64 内核构建树</b>
+<span class="map-verb">交叉编译</span>
+<b class="map-node">Stage04 模块</b>
+<span class="map-verb">装入 QEMU guest</span>
+<b class="map-node">ARM64 教学网卡</b>
+<span class="map-verb">发帧并核对</span>
+<b class="map-node">RX poll 日志</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>跨架构收包测试中，为什么 TX、POLL 和应用接收需要三个证据？</h2>
+<p>编译 Stage04 时必须把 ARCH、CROSS_COMPILE 和 KDIR 一路传到内核构建系统。之后还要用能够执行相同架构程序的 rootfs 启动目标内核。AF_PACKET 是测试工具的入口；若目标把 CONFIG_PACKET 配成模块，驱动和用户程序都在磁盘上，也还要载入相应支持。</p><p>这份 ARM64 记录恰好同时给出三层结果：发送工具报告 32 帧，驱动日志中槽号 0 到 31 的 poll 看到了 0x88b7，而接收程序报告 0 帧。前两层已经支持“目标内核运行了驱动收包路径”。要解释应用为何没读到，还要核对 socket 绑定、协议与监听时序。仅凭这三行不能选择唯一原因。</p>
+<figure class="depth-figure"><figcaption>同一批 ARM64 测试帧的观测边界</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一批 ARM64 测试帧的观测边界</title><desc id="plate-desc">发送程序，运行位置：QEMU guest 的 AF_PACKET 工具，该位置留下的证据：报告送出 32 帧。驱动接收，运行位置：同一 guest 的 NAPI poll，该位置留下的证据：记录 32 次槽处理和协议号。用户接收，运行位置：guest 的接收工具，该位置留下的证据：此次报告 0 帧</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">运行位置</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">该位置留下的证据</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">发送程序</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">QEMU guest 的 AF_PACKET 工具</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">报告送出 32 帧</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">驱动接收</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">同一 guest 的 NAPI poll</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">记录 32 次槽处理和协议号</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">用户接收</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">guest 的接收工具</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">此次报告 0 帧</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>发送程序</h4><dl><dt>运行位置</dt><dd>QEMU guest 的 AF_PACKET 工具</dd><dt>该位置留下的证据</dt><dd>报告送出 32 帧</dd></dl></div><div class="lane-step"><h4>驱动接收</h4><dl><dt>运行位置</dt><dd>同一 guest 的 NAPI poll</dd><dt>该位置留下的证据</dt><dd>记录 32 次槽处理和协议号</dd></dl></div><div class="lane-step"><h4>用户接收</h4><dl><dt>运行位置</dt><dd>guest 的接收工具</dd><dt>该位置留下的证据</dt><dd>此次报告 0 帧</dd></dl></div></div><p class="figure-note">右列逐行来自不同的观测对象。源码与测试都能运行，可以与最末一行尚无交付证据同时成立。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>固定同一模块和帧内容，先确认接收工具已绑定正确接口及协议，再在独立窗口开启发送。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　若改变监听条件后接收数增长而驱动 poll 数相近，差异应优先沿用户交付路径追；如果连 poll 都不增长则要往前查。</p><p><strong>核对</strong>　先用构建日志核对 ARCH/KDIR，再对照 dmesg.txt 中 TX、POLL、recv 三段，分别写出可成立的结论。</p></details></div>
+<p class="sources"><a href="../../../../netdev/stage06_arm64_migration/scripts/build_stage04_for_target.sh">面向目标内核构建</a> · <a href="../../../../netdev/stage06_arm64_migration/records/20260413-arm64-smoke/dmesg.txt">ARM64 内核日志</a> · <a href="../../../../netdev/stage06_arm64_migration/output/stage06_report.md">迁移条件和结果</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>目标架构、内核构建目录、配置、模块以及根文件系统必须彼此匹配。构建只是前半段，guest 里还要分别观察模块装载、驱动处理和应用接收。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>解析 qemu-arm64 的 ARCH、CROSS_COMPILE、KDIR 和内核镜像，构建与 guest 内核匹配的 Stage04 模块。</li>
+<li>用 QEMU 启动带 BusyBox 的 ARM64 根文件系统，准备 AF_PACKET，再装入教学网卡模块。</li>
+<li>在 guest 中运行发送和接收工具，按描述符索引对照 TX、poll 及 EtherType。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>  [send_stage04_frame] sent 32 frame(s) on nds4 ethertype=0x88b7 payload=hello_arm64
+
+RX (NAPI poll via dmesg):</code></pre><figcaption>发送工具运行在目标系统中；读下一条记录时还要区分发送数量与协议匹配的接收数量。</figcaption></figure><p class="cite"><a href="../../../../netdev/stage06_arm64_migration/records/20260413-arm64-smoke/dmesg.txt">dmesg.txt</a> · 第 13–15 行</p></section>
+<section><h2>怎么验证</h2><p>四月十三日记录在 ARM64 看到 32 个 TX 帧和 32 个 POLL 事件，协议为 0x88b7。同轮用户接收工具报告 0 帧。这组记录能证明模块在目标运行、驱动处理过帧，应用交付仍须另行验证。</p>
+<p class="boundary"><strong>证据范围</strong>　这是 QEMU ARM64 上的功能回归。实际 ARM 板卡的 DMA 一致性、外设驱动和性能仍依赖目标硬件。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../netdev/stage06_arm64_migration/scripts/build_stage04_for_target.sh">面向目标内核构建</a><small>build_stage04_for_target.sh</small></li>
+<li><a href="../../../../netdev/stage06_arm64_migration/records/20260413-arm64-smoke/dmesg.txt">ARM64 内核日志</a><small>dmesg.txt</small></li>
+<li><a href="../../../../netdev/stage06_arm64_migration/output/stage06_report.md">迁移条件和结果</a><small>stage06_report.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="stage05_virtio_param.html">上一课 · 把教学网卡映射到 virtio_net</a></li><li><a href="stage07_real_queue_model.html">下一课 · 给提交、消费和回收各留一个游标</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">网络驱动 · 从 skb 到 XDP</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

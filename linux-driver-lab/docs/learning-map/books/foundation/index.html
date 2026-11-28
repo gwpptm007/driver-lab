@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>驱动基础 · 五周实验 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">linux-driver-lab / foundation</p><h1>驱动基础 · 五周实验</h1><p class="dek">从用户的一次调用，怎么追到设备实际搬完了数据？</p></div><section><h2>这一册怎样读</h2><p>前两周找入口与时序，第三周固定可比较的内核基线，第四周读 PCI 枚举、BAR 和中断，第五周验证 DMA、映射、性能和稳定性。每一天都有独立阅读页。</p><ol class="road" aria-label="本册学习路线"><li><a href="day02.html">状态跨调用保留</a></li><li><a href="day08.html">总线找到驱动</a></li><li><a href="day25.html">设备发出中断</a></li><li><a href="day29.html">搬完再验内容</a></li></ol><p class="prose">同样是“写成功”，字符设备的返回值只说明回调接受了字节。到了 PCI 与 DMA，还要分别看寄存器操作、完成中断和目标内容。用这三个观察点对照 Day01、Day25、Day29。</p></section>
+<section id="volume-principle"><h2>一次设备操作里，谁有权访问地址，谁有责任证明完成？</h2><p>Day29 的同一块 coherent DMA 缓冲有 CPU 访问用的指针和设备使用的 DMA 地址。Day30 再把它映射给进程，于是第三种标识出现了：进程自己的虚拟地址。三者可指向同一后备内存，但谁能访问、映射覆盖多少页、数据何时写完仍由不同机制约束。与 Day25 的 IRQ 对读，会发现通知只让软件知道该检查状态；内容正确要靠实际读回。</p><ol class="road"><li><a href="day25.html">先看设备如何发出一次 MSI</a></li><li><a href="day29.html">辨认 CPU 指针与设备 DMA 地址</a></li><li><a href="day30.html">再引入用户页表与映射长度</a></li></ol><p class="read-across">在 4 KiB 页的实验里，请求 2048 字节向上取整仍是一页。拿这次成功返回来证明“跨页也允许”，会把测试输入的边界画错。</p></section><section><h2>第 1 周 · 字符设备与用户接口</h2><ul class="group-list">
+<li><div><a href="day01.html">从文件描述符走到驱动回调</a><span class="unit-name">day01</span></div><span class="sub">向 /dev/demo 写三个字节，内核从哪里找到接收方？</span></li>
+<li><div><a href="day02.html">一次 SET 改变下一次 GET</a><span class="unit-name">day02</span></div><span class="sub">用户地址传给 ioctl 后，驱动怎样保留这个整数？</span></li>
+<li><div><a href="day03.html">用 sysfs 控制字符设备</a><span class="unit-name">day03</span></div><span class="sub">enable 和 counter 为什么适合用 cat 观察？</span></li>
+<li><div><a href="day04.html">把驱动状态做成一张快照</a><span class="unit-name">day04</span></div><span class="sub">怎样在不重新编译驱动的情况下追一次 ioctl？</span></li>
+<li><div><a href="day05.html">阻塞读如何等到异步结果</a><span class="unit-name">day05</span></div><span class="sub">读者先睡下以后，写者怎样让它拿到已经处理好的数据？</span></li>
+<li><div><a href="day06.html">用反复装卸和并发读写验收字符设备</a><span class="unit-name">day06</span></div><span class="sub">一次运行成功，下一次加载还能从干净状态开始吗？</span></li>
+<li><div><a href="day07.html">把第一周变成别人能复现的实验</a><span class="unit-name">day07</span></div><span class="sub">怎样让另一个人知道失败发生在构建、启动还是驱动回调？</span></li></ul></section><section><h2>第 2 周 · 设备绑定、异步处理与追踪</h2><ul class="group-list">
+<li><div><a href="day08.html">platform 总线怎样把设备交给驱动</a><span class="unit-name">day08</span></div><span class="sub">同一模块里为什么要分别注册 device 和 driver？</span></li>
+<li><div><a href="day09.html">把硬件描述交给设备树</a><span class="unit-name">day09</span></div><span class="sub">没有 C 代码手工创建 platform_device 时，probe 从哪里得到参数？</span></li>
+<li><div><a href="day10.html">从设备树中断号走到处理函数</a><span class="unit-name">day10</span></div><span class="sub">DT 里写了一个中断描述，为什么还要取 Linux IRQ 并注册 handler？</span></li>
+<li><div><a href="day11.html">把中断工作分成两段</a><span class="unit-name">day11</span></div><span class="sub">为什么 10 次中断可以让 worker 少处理几批？</span></li>
+<li><div><a href="day12.html">用 regmap 描述一组寄存器</a><span class="unit-name">day12</span></div><span class="sub">寄存器偏移、读写权限和中断状态能否放进统一访问层？</span></li>
+<li><div><a href="day13.html">用 function_graph 拆开 IRQ 与 worker</a><span class="unit-name">day13</span></div><span class="sub">一次触发为什么会留下两段处在不同上下文的调用记录？</span></li>
+<li><div><a href="day14.html">第一次访问外设前应确认什么</a><span class="unit-name">day14</span></div><span class="sub">刚拿到寄存器表，怎样把安全读、初始化和 IRQ/DMA 分开验证？</span></li></ul></section><section><h2>第 3 周 · 基线、裁剪与回归</h2><ul class="group-list">
+<li><div><a href="day15.html">冻结一份可比较的 ARM64 基线</a><span class="unit-name">day15</span></div><span class="sub">以后说内核变小了，究竟该和哪一次构建比？</span></li>
+<li><div><a href="day16.html">追踪 Kconfig 裁剪后的回选</a><span class="unit-name">day16</span></div><span class="sub">在片段里关掉某个驱动，为什么最终配置里还能看到它？</span></li>
+<li><div><a href="day17.html">把三种内核配置放进同一场实验</a><span class="unit-name">day17</span></div><span class="sub">如何确认镜像缩小后，guest 中的 perf 和已有驱动仍可运行？</span></li>
+<li><div><a href="day18.html">把裁剪选项按用途重组</a><span class="unit-name">day18</span></div><span class="sub">拆分一份大配置后，怎么确认没有意外改变内核行为？</span></li>
+<li><div><a href="day19.html">让跨日性能对比有可说明的口径</a><span class="unit-name">day19</span></div><span class="sub">把三天的数字并排放置时，哪些差值能归因于裁剪？</span></li>
+<li><div><a href="day20.html">在启动之前识别一轮无效回归</a><span class="unit-name">day20</span></div><span class="sub">一份回归报告生成了，怎样判断 QEMU 实际启动过？</span></li>
+<li><div><a href="day21.html">把实验链压缩成可以复核的提交</a><span class="unit-name">day21</span></div><span class="sub">向下一位维护者推荐配置时，怎样同时交代依据和待验项目？</span></li></ul></section><section><h2>第 4 周 · PCIe 枚举、BAR 与 MSI</h2><ul class="group-list">
+<li><div><a href="day22.html">从 PCI 枚举确认设备存在</a><span class="unit-name">day22</span></div><span class="sub">QEMU 命令里加了设备，guest 的 PCI 总线真的发现它了吗？</span></li>
+<li><div><a href="day23.html">把枚举到的 PCI 设备接进驱动</a><span class="unit-name">day23</span></div><span class="sub">看到 PCI ID 后，怎样证明这次加载确实取得了设备资源？</span></li>
+<li><div><a href="day24.html">在 BAR2 里定义双方能读懂的数据</a><span class="unit-name">day24</span></div><span class="sub">一个共享内存窗口如何同时容纳状态字段和负载？</span></li>
+<li><div><a href="day25.html">让 EDU 设备真的发一次 MSI</a><span class="unit-name">day25</span></div><span class="sub">怎样从用户指令一路追到 guest 的中断处理函数？</span></li>
+<li><div><a href="day26.html">让使用者能判断一次设备命令是否失败</a><span class="unit-name">day26</span></div><span class="sub">为什么设备工具同时提供 read、write 与 ioctl？</span></li>
+<li><div><a href="day27.html">200 次装卸怎样检查资源生命周期</a><span class="unit-name">day27</span></div><span class="sub">驱动第一次工作正常，第二百次是否仍能申请中断、再完整卸载？</span></li>
+<li><div><a href="day28.html">把 PCI 基础链的结论指回原始证据</a><span class="unit-name">day28</span></div><span class="sub">“W4 通过”这个判断由哪些各自独立的实验支持？</span></li></ul></section><section><h2>第 5 周 · DMA 映射、测量与稳定性</h2><ul class="group-list">
+<li><div><a href="day29.html">CPU 和设备为什么要两个地址</a><span class="unit-name">day29</span></div><span class="sub">给 CPU 的指针为什么不能直接当作 EDU 的 DMA 地址？</span></li>
+<li><div><a href="day30.html">用户空间能否直接看见 DMA 结果</a><span class="unit-name">day30</span></div><span class="sub">不用 read 再复制一份，用户程序如何确认设备写了正确字节？</span></li>
+<li><div><a href="day31.html">给 ioctl、mmap 和 DMA 各量一把尺</a><span class="unit-name">day31</span></div><span class="sub">同样写“每次操作耗时”，三条路径测量的是同一件事吗？</span></li>
+<li><div><a href="day32.html">把建立映射的开销移出热循环</a><span class="unit-name">day32</span></div><span class="sub">为什么几行初始化代码的位置能大幅改变微基准的结果？</span></li>
+<li><div><a href="day33.html">沿一次 DMA 找到实际被采到的函数</a><span class="unit-name">day33</span></div><span class="sub">列了四个候选函数，这份 trace 究竟记录到哪几个？</span></li>
+<li><div><a href="day34.html">并发、反复装卸和坏输入各检验什么</a><span class="unit-name">day34</span></div><span class="sub">跑过一次完整 DMA 后，还可能在哪些工况失败？</span></li>
+<li><div><a href="day35.html">为五周驱动实验写下证据边界</a><span class="unit-name">day35</span></div><span class="sub">怎样把“功能正确”“更快”“足够稳”说成三个可以复核的判断？</span></li></ul></section><section><h2>本目录的配套材料</h2><ul class="support"><li><a href="../../../../foundation/README.md">本目录原始导读</a></li></ul></section><section><h2>接着可以读</h2><ul class="related"><li><a href="../netdev/index.html">网络驱动 · 从 skb 到 XDP</a></li><li><a href="../track-block-io/index.html">块 I/O · 从网络队列迁移到存储</a></li><li><a href="../../index.html#state">回到连续图解</a></li></ul></section>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

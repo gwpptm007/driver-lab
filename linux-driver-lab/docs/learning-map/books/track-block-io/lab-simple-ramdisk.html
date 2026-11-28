@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>在内存里模拟一个按扇区寻址的磁盘 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">块 I/O · 从网络队列迁移到存储</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-block-io/lab-simple-ramdisk</p><h1>在内存里模拟一个按扇区寻址的磁盘</h1><p class="dek">同样是读写内存，为何还要实现一个块设备？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">写请求的起始扇区</b>
+<span class="map-verb">计划换算</span>
+<b class="map-node">后备内存的字节范围</b>
+<span class="map-verb">计划比对</span>
+<b class="map-node">读回的内容</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>为什么一个跨页的写请求需要同时检查扇区范围和数据段？</h2>
+<p>块请求描述的是磁盘逻辑范围；内存里的数据可能分布在好几页，每个段都有自己的起点和长度。设计内存盘时，需要用起始扇区计算后备内存位置，再逐段搬运并推进该位置。只处理第一段，即使首段正确也可能把后面的数据漏掉。</p><p>给一个便于手算的模型：每扇区 512 字节，容量 4096 字节。起始扇区 6 对应偏移 3072，写 1024 字节时末端恰好等于容量。再多写一扇区就越界。还要区分操作方向，写时由请求页进入后备内存，读时相反。这是将来实现要满足的接口契约。</p>
+<figure class="depth-figure"><figcaption>规划中的两段写：用半开区间看最后一个字节</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">规划中的两段写：用半开区间看最后一个字节</title><desc id="plate-desc">从扇区 6 开始，请求中的数据：第一段 512 B，4 KiB 后备内存中的目标：[3072, 3584)。紧接下一段，请求中的数据：第二段 512 B，4 KiB 后备内存中的目标：[3584, 4096)。若再加一段，请求中的数据：总计 1536 B，4 KiB 后备内存中的目标：末端 4608 越界，应报告失败</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">请求中的数据</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">4 KiB 后备内存中的目标</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">从扇区 6 开始</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">第一段 512 B</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">[3072, 3584)</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">紧接下一段</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">第二段 512 B</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">[3584, 4096)</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">若再加一段</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">总计 1536 B</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">末端 4608 越界，应报告失败</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>从扇区 6 开始</h4><dl><dt>请求中的数据</dt><dd>第一段 512 B</dd><dt>4 KiB 后备内存中的目标</dt><dd>[3072, 3584)</dd></dl></div><div class="lane-step"><h4>紧接下一段</h4><dl><dt>请求中的数据</dt><dd>第二段 512 B</dd><dt>4 KiB 后备内存中的目标</dt><dd>[3584, 4096)</dd></dl></div><div class="lane-step"><h4>若再加一段</h4><dl><dt>请求中的数据</dt><dd>总计 1536 B</dd><dt>4 KiB 后备内存中的目标</dt><dd>末端 4608 越界，应报告失败</dd></dl></div></div><p class="figure-note">用末端不含在区间内的表示法，就能区分刚好放满和越界一段。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设起始扇区和前两段相同，只额外追加 512 B；比较整体范围校验位于首次拷贝之前或之后的两种设计。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　先验证完整范围可以在修改后备内存前拒绝；若边拷贝边发现越界，可能留下部分写入，必须明确其语义。</p><p><strong>核对</strong>　对照 ramdisk 规划与 bio 分段文档画出预期测试；该目录没有驱动实测，这组数字是设计推演。</p></details></div>
+<p class="sources"><a href="../../../../track-block-io/lab-simple-ramdisk/docs/01_LAB_OVERVIEW.md">设备设计与验收草案</a> · <a href="../../../../track-block-io/docs/fundamentals/02_BIO_SECTORS_SEGMENTS_AND_LIFETIME.md">扇区、数据段与生命周期</a> · <a href="../../../../track-block-io/docs/fundamentals/04_TEACHING_RAMDISK_DRIVER_LIFECYCLE.md">驱动注册与退出设计</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#lifetime">停止访问与安全回收</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>文件系统向块层描述扇区范围、方向和数据段。教学 ramdisk 若实现成功，驱动要将这些请求翻译成后备内存里的偏移、长度与拷贝方向，并把结果交还块层。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>按设计先分配后备内存，建立队列并发布带容量的磁盘对象。设备节点出现，可验证注册路径。</li>
+<li>跟一个写请求：把起始扇区换算成字节偏移，检查末尾是否超过容量，再把请求各段数据复制到后备内存。读请求沿相反方向搬运。</li>
+<li>读回已知内容验证寻址，再分别评估文件系统、挂载和小负载测试。最后卸载并核对设备、队列与后备内存的清理。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>驱动如何用内存数组模拟 sector read/write？
+如何证明它能被 mkfs、mount、fio 当作 block device 使用？</code></pre><figcaption>这是实验要回答的问题；实际实现和观测数据尚待补齐。</figcaption></figure><p class="cite"><a href="../../../../track-block-io/lab-simple-ramdisk/docs/01_LAB_OVERVIEW.md">01_LAB_OVERVIEW.md</a> · 第 8–9 行</p></section>
+<section><h2>怎么验证</h2><p>这是一道设计题。用一张纸画出跨两个 sector 的读写，再画一次越过最后扇区的请求，分别写下期望的内容和完成状态。实际实现后，这两项应能被独立验证。</p>
+<p class="boundary"><strong>证据范围</strong>　当前目录只有规划与验收草案。尚无可演示的 ramdisk 驱动或运行记录，也不能据此声称支持掉电持久化。</p><div class="evidence"><h3>先预测，再核对</h3><p>这是规划中的练习。假设以后实现时，新分配的内存初始全零，按草案写 16 个 4 KiB 的全零块后再读，全部相符。能据此排除驱动把写请求直接丢掉吗？</p><details><summary>展开推演</summary><p>不能，64 KiB 内容与初始值相同。可给两个相邻位置分别写不同的非零图案，读回两处，再只覆盖其中一处并确认另一处保持原值。这样一次检查同时考察写入和偏移换算。目录现存的是设计与验收草案，这些结果仍待实现。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-block-io/lab-simple-ramdisk/docs/01_LAB_OVERVIEW.md">设备设计与验收草案</a><small>01_LAB_OVERVIEW.md</small></li>
+<li><a href="../../../../track-block-io/docs/fundamentals/02_BIO_SECTORS_SEGMENTS_AND_LIFETIME.md">扇区、数据段与生命周期</a><small>02_BIO_SECTORS_SEGMENTS_AND_LIFETIME.md</small></li>
+<li><a href="../../../../track-block-io/docs/fundamentals/04_TEACHING_RAMDISK_DRIVER_LIFECYCLE.md">驱动注册与退出设计</a><small>04_TEACHING_RAMDISK_DRIVER_LIFECYCLE.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="project-block-io-track-summary.html">下一课 · 怎样为一次块 I/O 完成建立证据</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">块 I/O · 从网络队列迁移到存储</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

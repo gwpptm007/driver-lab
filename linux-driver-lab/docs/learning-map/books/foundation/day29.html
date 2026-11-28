@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CPU 和设备为什么要两个地址 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day29</p><h1>CPU 和设备为什么要两个地址</h1><p class="dek">给 CPU 的指针为什么不能直接当作 EDU 的 DMA 地址？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">guest 源区</b>
+<span class="map-verb">DMA 搬入</span>
+<b class="map-node">EDU 内部缓冲</b>
+<span class="map-verb">DMA 搬回</span>
+<b class="map-node">guest 目标区</b>
+<span class="map-verb">逐字节核对</span>
+<b class="map-node">verify_ok</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>CPU 指针、DMA 地址和 EDU 内部偏移如何配合完成一次往返？</h2>
+<p>dma_alloc_coherent 为驱动返回 CPU 访问地址，并经输出参数给出设备使用的 dma_handle。驱动以相同的 src/dst 偏移从两种基址分别计算对应地址：CPU 通过指针填充和核验，EDU 寄存器接收设备可用的地址，设备内部另用自己的缓冲偏移。混淆这三种坐标，既可能让命令照常执行，又会将数据搬到错误位置。</p><p>op_lock 将验证事务串行化；day29_program_dma 按源、目的、长度、命令的顺序编程，并轮询 START 位等待该段结束。两段搬运分别请求 IRQ，最后的 irq_delta 记录通知次数，逐字节比较才检验内容。coherent 的含义涉及双方访问同一缓冲时的可见性，仍需在正确时间启动、等完成并重用。</p>
+<figure class="depth-figure"><figcaption>让 CPU 与设备各用自己的地址追同一批字节</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 346" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">让 CPU 与设备各用自己的地址追同一批字节</title><desc id="plate-desc">准备，CPU 映射：用 dma_virt 写源模式，DMA 寄存器所用坐标：src_dma、dst_dma 由 dma_handle 加偏移，检查条件：长度在允许范围。第一段，CPU 映射：源区已备好，DMA 寄存器所用坐标：src_dma → EDU 内部缓冲，检查条件：等待命令空闲。第二段，CPU 映射：目标区等待写入，DMA 寄存器所用坐标：EDU 内部缓冲 → dst_dma，检查条件：再次等待空闲。核验，CPU 映射：逐字节对照 src 与 dst，DMA 寄存器所用坐标：两段分别请求通知，检查条件：同时读 mismatch 与 irq_delta</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">CPU 映射</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">DMA 寄存器所用坐标</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">检查条件</tspan></text><path d="M8 74 v78" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">准备</tspan></text><rect x="164" y="56" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">用 dma_virt 写源模式</tspan></text><rect x="427" y="56" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">src_dma、dst_dma 由</tspan><tspan x="442" dy="23">dma_handle 加偏移</tspan></text><rect x="690" y="56" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v54" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">长度在允许范围</tspan></text><path d="M8 152 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="153" r="5" fill="#17654e"/><text x="22" y="159" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">第一段</tspan></text><rect x="164" y="134" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 141 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="160" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">源区已备好</tspan></text><rect x="427" y="134" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 141 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="160" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">src_dma → EDU 内部缓冲</tspan></text><rect x="690" y="134" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 141 v43" stroke="#825028" stroke-width="3"/><text x="705" y="160" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">等待命令空闲</tspan></text><path d="M8 219 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="220" r="5" fill="#17654e"/><text x="22" y="226" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">第二段</tspan></text><rect x="164" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 208 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">目标区等待写入</tspan></text><rect x="427" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 208 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">EDU 内部缓冲 → dst_dma</tspan></text><rect x="690" y="201" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 208 v43" stroke="#825028" stroke-width="3"/><text x="705" y="227" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">再次等待空闲</tspan></text><circle cx="8" cy="287" r="5" fill="#17654e"/><text x="22" y="293" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">核验</tspan></text><rect x="164" y="268" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 275 v54" stroke="#16644d" stroke-width="3"/><text x="179" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">逐字节对照 src 与 dst</tspan></text><rect x="427" y="268" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 275 v54" stroke="#2a5574" stroke-width="3"/><text x="442" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">两段分别请求通知</tspan></text><rect x="690" y="268" width="253" height="68" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 275 v54" stroke="#825028" stroke-width="3"/><text x="705" y="294" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">同时读 mismatch 与</tspan><tspan x="705" dy="23">irq_delta</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>准备</h4><dl><dt>CPU 映射</dt><dd>用 dma_virt 写源模式</dd><dt>DMA 寄存器所用坐标</dt><dd>src_dma、dst_dma 由 dma_handle 加偏移</dd><dt>检查条件</dt><dd>长度在允许范围</dd></dl></div><div class="lane-step"><h4>第一段</h4><dl><dt>CPU 映射</dt><dd>源区已备好</dd><dt>DMA 寄存器所用坐标</dt><dd>src_dma → EDU 内部缓冲</dd><dt>检查条件</dt><dd>等待命令空闲</dd></dl></div><div class="lane-step"><h4>第二段</h4><dl><dt>CPU 映射</dt><dd>目标区等待写入</dd><dt>DMA 寄存器所用坐标</dt><dd>EDU 内部缓冲 → dst_dma</dd><dt>检查条件</dt><dd>再次等待空闲</dd></dl></div><div class="lane-step"><h4>核验</h4><dl><dt>CPU 映射</dt><dd>逐字节对照 src 与 dst</dd><dt>DMA 寄存器所用坐标</dt><dd>两段分别请求通知</dd><dt>检查条件</dt><dd>同时读 mismatch 与 irq_delta</dd></dl></div></div><p class="figure-note">硬件通知能说明某步执行了，只有读回预期字节才能将这次完成与目标内存对应。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>用不同种子推演相同长度的两次测试。若目标字节始终为上一次模式，会出现怎样的结果？</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　设备仍可能报告两次完成；在模式不同的第一个位置，内容验证将记录 mismatch 并返回错误。</p><p><strong>核对</strong>　对照 verify-result.txt 的 len、seed、irq_delta、verify_ok 和 mismatch_index，逐项给出它们各自的来源。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day29/driver/day29_edu_dma.c">分配、两次搬运与验证</a> · <a href="../../../../foundation/day29/records/day29-local-001/verify-result.txt">原始校验数据</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#dma">CPU 地址与设备地址</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>dma_alloc_coherent 为同一块内存提供 CPU 视角的虚拟地址和设备视角的 DMA 地址。CPU 用前者填数据，驱动把后者写进设备寄存器。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>在源区写入按种子变化的图案，并清空目标区，防止旧数据蒙混过关。</li>
+<li>让 EDU 从 guest 源区搬到设备内部，再搬回 guest 的另一个区域。</li>
+<li>在两次传输完成后比较源区和目标区，记录第一个不匹配位置和中断增量。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>verify_ok=1
+verify_error=0
+mismatch_index=-1
+mismatch_expected=0x00
+mismatch_actual=0x00
+irq_delta=2</code></pre><figcaption>verify_ok、mismatch_index 与 irq_delta 分别描述数据比对和完成通知，两类证据要一起读。</figcaption></figure><p class="cite"><a href="../../../../foundation/day29/records/day29-local-001/verify-result.txt">verify-result.txt</a> · 第 3–8 行</p></section>
+<section><h2>怎么验证</h2><p>实际记录保存 len=256、seed=0x41、verify_ok=1、mismatch_index=-1、irq_delta=2，内容与通知各有独立证据。</p>
+<p class="boundary"><strong>证据范围</strong>　该实验说明 QEMU EDU 中两段 DMA 的寻址和完成语义；它使用 coherent 缓冲，与后续网卡的 streaming map/unmap 使用方式不同。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day29/driver/day29_edu_dma.c">分配、两次搬运与验证</a><small>day29_edu_dma.c</small></li>
+<li><a href="../../../../foundation/day29/records/day29-local-001/verify-result.txt">原始校验数据</a><small>verify-result.txt</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day28.html">上一课 · 把 PCI 基础链的结论指回原始证据</a></li><li><a href="day30.html">下一课 · 用户空间能否直接看见 DMA 结果</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

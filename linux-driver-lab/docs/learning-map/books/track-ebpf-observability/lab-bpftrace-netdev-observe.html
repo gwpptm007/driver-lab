@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>在 RX、TX 和软中断入口放置计数器 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">eBPF · 在正确的地方计数</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-ebpf-observability/lab-bpftrace-netdev-observe</p><h1>在 RX、TX 和软中断入口放置计数器</h1><p class="dek">接口上明明有流量，为什么选错观察点就可能看到零？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">netif_receive_skb</b>
+<span class="map-verb">触发</span>
+<b class="map-node">当前 CPU 的计数器</b>
+<span class="map-verb">按窗口打印</span>
+<b class="map-node">RX 总数与 CPU 分布</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>把软中断数除以 RX 数，能得到每包中断开销吗？</h2>
+<p>rx.bt 的键只有 CPU；每次 netif_receive_skb 事件贡献一笔。softirq.bt 的键是向量号与 CPU，进入与退出分别计数。一次软中断可以处理多个待办项，多个接口也可以在同一 CPU 上贡献 RX 事件。两张 map 既没有包序号，也没有设备队列键。</p><p>因此这两份总数适合寻找工作集中在哪颗 CPU。若想进一步解释成本，需要明确相同时间窗、具体接口及 IRQ/softirq 之间的区别，再加入持续时间或周期测量。取样时看到进程名，只能说明事件触发时 CPU 上的上下文，还不能把这批包的处理成本记到那个用户进程。</p>
+<figure class="depth-figure"><figcaption>一次采样窗口里，两套计数怎样增长</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">一次采样窗口里，两套计数怎样增长</title><desc id="plate-desc">触发，RX 事件 map：一次 netif_receive_skb 命中，软中断事件 map：一次指定向量入口命中。聚合，RX 事件 map：增加 rx_total 与 rx_cpu[cpu]，软中断事件 map：按 vec 与 cpu 增加 entry/exit。读取，RX 事件 map：得到各 CPU 上的 RX 事件数，软中断事件 map：得到各 CPU 上的软中断次数</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">RX 事件 map</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">软中断事件 map</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">触发</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">一次 netif_receive_skb 命中</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">一次指定向量入口命中</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">聚合</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">增加 rx_total 与 rx_cpu[cpu]</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">按 vec 与 cpu 增加 entry/exit</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">读取</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">得到各 CPU 上的 RX 事件数</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">得到各 CPU 上的软中断次数</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>触发</h4><dl><dt>RX 事件 map</dt><dd>一次 netif_receive_skb 命中</dd><dt>软中断事件 map</dt><dd>一次指定向量入口命中</dd></dl></div><div class="lane-step"><h4>聚合</h4><dl><dt>RX 事件 map</dt><dd>增加 rx_total 与 rx_cpu[cpu]</dd><dt>软中断事件 map</dt><dd>按 vec 与 cpu 增加 entry/exit</dd></dl></div><div class="lane-step"><h4>读取</h4><dl><dt>RX 事件 map</dt><dd>得到各 CPU 上的 RX 事件数</dd><dt>软中断事件 map</dt><dd>得到各 CPU 上的软中断次数</dd></dl></div></div><p class="figure-note">两列共享 CPU 维度，缺乏把某个具体包和某次软中断逐一对应的标识。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>假设同一 CPU 在一次 NET_RX 软中断期间连续处理 8 个会经过所选 RX 钩子的包。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　RX 计数可增 8，软中断 entry 只需增 1。这个例子没有提供任何一次事件的耗时。</p><p><strong>核对</strong>　分别打开 rx.bt 和 softirq.bt，对照 map 的键。若追问耗时，应再核对入口和出口的时间，而非单独除两个计数。</p></details></div>
+<p class="sources"><a href="../../../../track-ebpf-observability/lab-bpftrace-netdev-observe/probes/rx.bt">RX 事件与统计键</a> · <a href="../../../../track-ebpf-observability/lab-bpftrace-netdev-observe/probes/softirq.bt">软中断观察对象</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>bpftrace 把一段统计逻辑挂到内核事件。每次触发时更新聚合值；脚本按窗口打印。网络包只有经过所选入口才会贡献计数，理解事件位置比盯着总数更重要。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>查看实际内核提供的 probe 列表，再让流量从指定接口进入或离开。</li>
+<li>读 rx.bt，netif_receive_skb 每触发一次就更新总数，并按 cpu 记一笔。把同一窗口的 TX 或 softirq 脚本放在旁边读。</li>
+<li>停采后对照事件名称、方向与 CPU 分布。出现背景流量时，通过受控输入和窗口前后变化检验解释。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>tracepoint:net:netif_receive_skb
+{
+  @rx_total = count();
+  @rx_cpu[cpu] = count();
+}</code></pre><figcaption>一次接收事件既增加总数，又给当前 CPU 记一笔。</figcaption></figure><p class="cite"><a href="../../../../track-ebpf-observability/lab-bpftrace-netdev-observe/probes/rx.bt">rx.bt</a> · 第 1–5 行</p></section>
+<section><h2>怎么验证</h2><p>比较复测的 RX_TRACEPOINT.log 与 TX_TRACEPOINT.log。先问记录统计的是主机还是单一接口；rx.bt 中的键是 CPU，不能从它单独推回接口名。</p>
+<p class="boundary"><strong>证据范围</strong>　一次软中断可以处理多帧；内核 tracepoint 的次数也不能直接代替用户态 DPDK 的包数。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-ebpf-observability/lab-bpftrace-netdev-observe/probes/rx.bt">RX 事件与统计键</a><small>rx.bt</small></li>
+<li><a href="../../../../track-ebpf-observability/lab-bpftrace-netdev-observe/probes/softirq.bt">软中断观察对象</a><small>softirq.bt</small></li>
+<li><a href="../../../../track-ebpf-observability/lab-bpftrace-netdev-observe/records/20260607-131148-bpftrace-netdev-observe/REVIEW_BUNDLE.md">复测环境与判定</a><small>REVIEW_BUNDLE.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-kprobe-trace-napi-poll.html">下一课 · 内核版本换了，如何找到那一次 poll？</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">eBPF · 在正确的地方计数</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

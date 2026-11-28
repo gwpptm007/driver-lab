@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>用 sysfs 控制字符设备 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day03</p><h1>用 sysfs 控制字符设备</h1><p class="dek">enable 和 counter 为什么适合用 cat 观察？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">enable 属性</b>
+<span class="map-verb">控制放行</span>
+<b class="map-node">ioctl 回调</b>
+<span class="map-verb">成功后加一</span>
+<b class="map-node">counter 属性</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>sysfs 写入如何决定同一 ioctl 能否进入处理分支？</h2>
+<p>向 enable 属性写入的是文本。sysfs 找到该设备的 store 回调，驱动把文本转成数值并归一化，使随后进入 ioctl 的进程看到设备当前的开关。这个值属于设备；它不随某次打开文件单独复制。counter 则在合法命令成功执行对应用户拷贝之后才递增。</p><p>再把控制路径和数据路径分开：打开开关只允许命令继续执行。SET 写入的 val 定义在 ioctl 回调的栈上，下一次 GET 又从 88 初始化。于是属性显示设备启用、counter 增长，与用户希望保存的内容能否跨调用存在，完全可以得到不同答案。</p>
+<figure class="depth-figure"><figcaption>同一驱动的三个独立状态</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一驱动的三个独立状态</title><desc id="plate-desc">关闭时 GET，设备级 enable：0，入口返回 EPERM，回调栈上的 val：命令分支未执行，可观察的 counter：保持原值。打开后 SET 37，设备级 enable：1，允许进入，回调栈上的 val：本次局部变量变为 37，可观察的 counter：成功后增加一次。下一次 GET，设备级 enable：本次仍为 1，回调栈上的 val：重新初始化为 88，可观察的 counter：再次成功后增加</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">设备级 enable</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">回调栈上的 val</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">可观察的 counter</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">关闭时 GET</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">0，入口返回 EPERM</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">命令分支未执行</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">保持原值</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">打开后 SET 37</tspan></text><rect x="164" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">1，允许进入</tspan></text><rect x="427" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">本次局部变量变为 37</tspan></text><rect x="690" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v43" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">成功后增加一次</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">下一次 GET</tspan></text><rect x="164" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">本次仍为 1</tspan></text><rect x="427" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 197 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">重新初始化为 88</tspan></text><rect x="690" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 197 v43" stroke="#825028" stroke-width="3"/><text x="705" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">再次成功后增加</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>关闭时 GET</h4><dl><dt>设备级 enable</dt><dd>0，入口返回 EPERM</dd><dt>回调栈上的 val</dt><dd>命令分支未执行</dd><dt>可观察的 counter</dt><dd>保持原值</dd></dl></div><div class="lane-step"><h4>打开后 SET 37</h4><dl><dt>设备级 enable</dt><dd>1，允许进入</dd><dt>回调栈上的 val</dt><dd>本次局部变量变为 37</dd><dt>可观察的 counter</dt><dd>成功后增加一次</dd></dl></div><div class="lane-step"><h4>下一次 GET</h4><dl><dt>设备级 enable</dt><dd>本次仍为 1</dd><dt>回调栈上的 val</dt><dd>重新初始化为 88</dd><dt>可观察的 counter</dt><dd>再次成功后增加</dd></dl></div></div><p class="figure-note">读出 counter 的变化能证明分支执行到计数行；val 的生命周期要沿函数作用域判断。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>先记 counter，关闭 enable 后做一次 GET；重新启用再做 SET 37 与 GET。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　串行且无其他访问时，第一次被拒，随后两次成功，counter 净增 2，最后读回 88。</p><p><strong>核对</strong>　同时采集 sysfs 属性、测试程序返回值和 GET 输出；任取其一都无法区分三个状态。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day03/demo.c">sysfs 属性与 ioctl 分支</a> · <a href="../../../../foundation/day03/test_ioctl.c">默认输入与读回结果</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#entry">VFS 与对象寿命</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>sysfs 把设备属性翻译成短文本的读写回调。enable 决定 ioctl 是否放行，counter 让成功处理的调用有可见的副作用。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>在驱动初始化中跟踪 class、device 和属性文件的建立。</li>
+<li>先运行测试读 counter，再写 enable 关闭，观察测试工具报告的 ioctl 结果。</li>
+<li>恢复 enable，跟踪 SET 与 GET 分支，留意回调入口重新初始化的局部 val。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>static long demo_ioctl(struct file *file, unsigned int cmd, unsigned long arg) {
+    int val = 88;
+
+    // 打印收到的命令号，方便对比
+    pr_info(&quot;Demo: Received cmd=0x%x, expected GET=0x%lx, SET=0x%lx\n&quot;,
+             cmd, (unsigned long)DEMO_IOCTL_GET, (unsigned long)DEMO_IOCTL_SET);
+
+    // Day 03 核心逻辑：检查开关</code></pre><figcaption>val 在每次进入函数时重新赋值为 88，再看 enable 的提前返回，就能分别解释 GET 的值和关闭设备时的错误。</figcaption></figure><p class="cite"><a href="../../../../foundation/day03/demo.c">demo.c</a> · 第 40–47 行</p></section>
+<section><h2>怎么验证</h2><p>测试默认写 88，和回调初值相同。换成 37 后可分别观察“调用被接受”和“值能否跨调用保存”。</p>
+<p class="boundary"><strong>证据范围</strong>　本日 SET 没把整数存入持久字段；counter 增长仅能证明调用到达相应路径。</p><div class="evidence"><h3>先预测，再核对</h3><p>假设刚加载模块，counter=0。开启时 SET 37，再 GET，然后关闭 enable 再 GET 一次。两个 GET 会怎样，最终 counter 是多少？</p><details><summary>展开推演</summary><p>第一个 GET 成功但读回 88。SET 把 37 写进那次回调的局部 val，GET 再次进入时 val 又初始化为 88。前两次成功各加一，最后一次在检查 enable 时返回 EPERM，最终 counter=2。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day03/demo.c">sysfs 属性与 ioctl 分支</a><small>demo.c</small></li>
+<li><a href="../../../../foundation/day03/test_ioctl.c">默认输入与读回结果</a><small>test_ioctl.c</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day02.html">上一课 · 一次 SET 改变下一次 GET</a></li><li><a href="day04.html">下一课 · 把驱动状态做成一张快照</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

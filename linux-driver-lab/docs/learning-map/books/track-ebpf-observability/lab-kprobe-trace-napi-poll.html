@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>内核版本换了，如何找到那一次 poll？ · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">eBPF · 在正确的地方计数</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-ebpf-observability/lab-kprobe-trace-napi-poll</p><h1>内核版本换了，如何找到那一次 poll？</h1><p class="dek">怎么把“这颗 CPU 正在处理网络软中断”与“它进入了 NAPI poll”联系起来？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">内核可用符号</b>
+<span class="map-verb">选择</span>
+<b class="map-node">__napi_poll 入口</b>
+<span class="map-verb">采集并对齐</span>
+<b class="map-node">NET_RX 时间窗口</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>入口按 comm 分组时，为什么看不出哪个应用收到了包？</h2>
+<p>入口脚本使用 probe、cpu 和 comm 建立三个聚合视角。它记录的是 __napi_poll 获得执行机会时所在的 CPU 与当前任务名。poll 在处理中可能把包交到另一个进程的 socket；真正进入该进程的接收系统调用往往是更靠后的事件。</p><p>返回探针又提出一个不同的问题：它对当时实际挂载的内核函数返回值作直方统计。要把返回值解释成工作量，需要确认这一内核版本的函数签名与返回语义，再结合驱动与 NAPI budget 的约定。缺少接口或队列筛选时，某个 CPU 的一列统计不一定来自同一张网卡。</p>
+<figure class="depth-figure"><figcaption>同一次 poll 可在哪三处留下证据</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一次 poll 可在哪三处留下证据</title><desc id="plate-desc">入口，入口探针：__napi_poll：按当前 CPU、comm 计数，返回探针或接收应用：socket 读者可能仍在睡眠。poll 返回，入口探针：入口记录已完成，返回探针或接收应用：retval 由实际函数定义决定。应用读取，入口探针：本探针没有这项信息，返回探针或接收应用：需另用 socket 侧或应用序号追踪</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">入口探针</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">返回探针或接收应用</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">入口</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">__napi_poll：按当前 CPU、comm 计数</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">socket 读者可能仍在睡眠</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">poll 返回</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">入口记录已完成</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">retval 由实际函数定义决定</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">应用读取</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">本探针没有这项信息</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">需另用 socket 侧或应用序号追踪</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>入口</h4><dl><dt>入口探针</dt><dd>__napi_poll：按当前 CPU、comm 计数</dd><dt>返回探针或接收应用</dt><dd>socket 读者可能仍在睡眠</dd></dl></div><div class="lane-step"><h4>poll 返回</h4><dl><dt>入口探针</dt><dd>入口记录已完成</dd><dt>返回探针或接收应用</dt><dd>retval 由实际函数定义决定</dd></dl></div><div class="lane-step"><h4>应用读取</h4><dl><dt>入口探针</dt><dd>本探针没有这项信息</dd><dt>返回探针或接收应用</dt><dd>需另用 socket 侧或应用序号追踪</dd></dl></div></div><p class="figure-note">同一列里的 comm 与用户进程最终收到的载荷没有一一对应关系。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>保留原流量，再在同一 CPU 引入另一接口的收包工作，探针仍然只按 probe 和 CPU 汇总。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　入口计数能增长，却无法从这个键反推出多出的调用属于哪条队列。</p><p><strong>核对</strong>　查看这一轮保存的动态 .bt，而非只读最终 PASS；按目标网卡增加独立计数，与 NET_RX 窗口对齐。</p></details></div>
+<p class="sources"><a href="../../../../track-ebpf-observability/lab-kprobe-trace-napi-poll/records/20260518-214641-kprobe-trace-napi-poll/napi_poll_kprobe_dynamic.bt">当次真正挂载的入口探针</a> · <a href="../../../../track-ebpf-observability/lab-kprobe-trace-napi-poll/records/20260518-214641-kprobe-trace-napi-poll/REVIEW_BUNDLE.md">运行环境与判定</a> · <a href="../../../../track-ebpf-observability/lab-kprobe-trace-napi-poll/records/20260518-214641-kprobe-trace-napi-poll/napi_poll_retprobe_dynamic.bt">实际返回探针的统计键</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>kprobe 在某个函数入口触发，kretprobe 在返回时触发。两者依赖运行内核确实存在可探测的符号。NET_RX 软中断给出执行背景，poll 入口才是统计调用次数的观测点。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>先枚举本机可用的 NAPI 符号。仓库该次 VMware 记录选择了 __napi_poll，并将实际使用的探针脚本留在 records。</li>
+<li>在测试窗口制造受控流量，分别收集函数入口、返回和按 CPU 统计的 NET_RX 活动。</li>
+<li>把记录按 CPU 和窗口对齐，再回到对应内核的函数签名解释返回值。需要准确统计包数时另找驱动的收包计数。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>kprobe:__napi_poll
+{
+    @napi_poll_calls[probe] = count();
+    @napi_poll_by_cpu[probe, cpu] = count();</code></pre><figcaption>本轮动态脚本记录实际挂载的函数名，换内核时要重新确认符号。</figcaption></figure><p class="cite"><a href="../../../../track-ebpf-observability/lab-kprobe-trace-napi-poll/records/20260518-214641-kprobe-trace-napi-poll/napi_poll_kprobe_dynamic.bt">napi_poll_kprobe_dynamic.bt</a> · 第 1–4 行</p></section>
+<section><h2>怎么验证</h2><p>打开 REVIEW_BUNDLE 和该轮动态生成的 .bt，核对 selected symbol、非零命中和 softirq 关联。换到没有相同符号的内核时，先重新枚举。</p>
+<p class="boundary"><strong>证据范围</strong>　同窗出现允许建立关联，不能仅凭两个总数拼出某个包的逐次调用轨迹。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-ebpf-observability/lab-kprobe-trace-napi-poll/scripts/01_list_napi_probe_points.sh">筛选可用符号</a><small>01_list_napi_probe_points.sh</small></li>
+<li><a href="../../../../track-ebpf-observability/lab-kprobe-trace-napi-poll/records/20260518-214641-kprobe-trace-napi-poll/napi_poll_kprobe_dynamic.bt">当次真正挂载的入口探针</a><small>napi_poll_kprobe_dynamic.bt</small></li>
+<li><a href="../../../../track-ebpf-observability/lab-kprobe-trace-napi-poll/records/20260518-214641-kprobe-trace-napi-poll/REVIEW_BUNDLE.md">运行环境与判定</a><small>REVIEW_BUNDLE.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-bpftrace-netdev-observe.html">上一课 · 在 RX、TX 和软中断入口放置计数器</a></li><li><a href="lab-tracepoint-skb-path.html">下一课 · 沿协议栈追踪 skb 的几个路口</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">eBPF · 在正确的地方计数</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

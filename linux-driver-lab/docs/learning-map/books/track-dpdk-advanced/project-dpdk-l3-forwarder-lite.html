@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>先过 ACL，再为目的 IPv4 地址选出口 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">DPDK 进阶 · 规则、队列和内存放置</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-dpdk-advanced/project-dpdk-l3-forwarder-lite</p><h1>先过 ACL，再为目的 IPv4 地址选出口</h1><p class="dek">同样进入程序的三个包，为什么可能分别计入转发、ACL 丢弃和路由未命中？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">48 帧 IPv4</b>
+<span class="map-verb">ACL 拒绝 12 帧</span>
+<b class="map-node">剩余 36 帧</b>
+<span class="map-verb">按最长前缀查找</span>
+<b class="map-node">24 转发／12 路由未命中</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>一帧同时匹配拒绝规则与路由，为什么只有一组规则计数会增加？</h2>
+<p>这个轻量应用自己解析 IPv4/UDP，然后先调用 acl_drop。命中拒绝时释放 mbuf 并立即返回，路由表没有获得这次输入。允许继续的帧才把目的 IP 与各规则 mask 相与，保留前缀长度最大的候选项。这里是对小表的线性比较，理解的是最长前缀的选择语义。</p><p>路由命中与成功提交 TX 也有清晰的边界：代码先给 route-&gt;hits/bytes 记账，再调用 rte_eth_tx_burst。若发送队列此次没接收，tx_failed 增加且应用释放缓冲；已经发生的路由查找仍然应计为命中。把路由命中当作 TX 成功会掩盖这一分支。</p>
+<figure class="depth-figure"><figcaption>同一帧在不同出口停下时计数如何变化</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">同一帧在不同出口停下时计数如何变化</title><desc id="plate-desc">策略拒绝，ACL 与路由：ACL drops 加一，未查路由，发送侧：不提交 TX。没有路由，ACL 与路由：ACL 通过，route_miss 增加，发送侧：不提交 TX。命中但短发，ACL 与路由：route hits 加一，发送侧：tx_failed 加一并释放。成功提交，ACL 与路由：route hits 加一，发送侧：forwarded 加一，PMD 接管</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">ACL 与路由</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">发送侧</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">策略拒绝</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">ACL drops 加一，未查路由</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">不提交 TX</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">没有路由</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">ACL 通过，route_miss 增加</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">不提交 TX</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">命中但短发</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">route hits 加一</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">tx_failed 加一并释放</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">成功提交</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">route hits 加一</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">forwarded 加一，PMD 接管</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>策略拒绝</h4><dl><dt>ACL 与路由</dt><dd>ACL drops 加一，未查路由</dd><dt>发送侧</dt><dd>不提交 TX</dd></dl></div><div class="lane-step"><h4>没有路由</h4><dl><dt>ACL 与路由</dt><dd>ACL 通过，route_miss 增加</dd><dt>发送侧</dt><dd>不提交 TX</dd></dl></div><div class="lane-step"><h4>命中但短发</h4><dl><dt>ACL 与路由</dt><dd>route hits 加一</dd><dt>发送侧</dt><dd>tx_failed 加一并释放</dd></dl></div><div class="lane-step"><h4>成功提交</h4><dl><dt>ACL 与路由</dt><dd>route hits 加一</dd><dt>发送侧</dt><dd>forwarded 加一，PMD 接管</dd></dl></div></div><p class="figure-note">在只有这四类的假设输入中，路由命中可分解为发送成功和发送失败。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>教学推演：保持原 48 帧与规则不变，只让原可转发的 24 帧中有 1 帧在 TX 处被拒绝。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　ACL 丢 12、路由未命中 12 均不变，路由仍命中 24；成功转发变为 23，tx_failed 为 1。</p><p><strong>核对</strong>　对照 process_packet() 中 acl_drop、route_lookup、route-&gt;hits 和 tx_burst 的先后，再对比真实记录的无短发基线。</p></details></div>
+<p class="sources"><a href="../../../../track-dpdk-advanced/project-dpdk-l3-forwarder-lite/app/main.c">分类优先级和计数位置</a> · <a href="../../../../track-dpdk-advanced/project-dpdk-l3-forwarder-lite/records/20260629-213104-l3-forwarder/SUMMARY.md">真实 48 帧分流基线</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#mbuf">mbuf 的实际布局</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>策略判断和路由查找回答不同的问题。该程序先验证报头、按 ACL 决定是否允许，再在候选路由中选择匹配前缀最长的一项，按各分支单独计数。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从输入 mbuf 取出报头并检查长度，解析 IPv4 与适用的 UDP 字段。</li>
+<li>先判 ACL，被拒绝的包累计到相应规则并释放；其余交给 route_lookup，从匹配的前缀中找最长者。</li>
+<li>将命中路由的帧发往配置端口，未匹配的帧计入 route_miss_drops。把各出口的数量加回去对照入口。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>        if ((dst_addr_be &amp; cfg.routes[i].mask_be) != cfg.routes[i].prefix_be)
+            continue;
+        if (best == NULL || cfg.routes[i].prefix_len &gt; best-&gt;prefix_len)
+            best = &amp;cfg.routes[i];
+    }
+    return best;
+}</code></pre><figcaption>先用掩码筛掉不匹配的前缀，再只保留长度更长的候选路由。</figcaption></figure><p class="cite"><a href="../../../../track-dpdk-advanced/project-dpdk-l3-forwarder-lite/app/main.c">main.c</a> · 第 229–235 行</p></section>
+<section><h2>怎么验证</h2><p>记录的 48 帧正好可分解为转发 24、ACL 丢 12、路由未命中 12。对照 ROUTE_STATS 和 ACL_STATS 可以确定是哪一条规则承接了流量。</p>
+<p class="boundary"><strong>证据范围</strong>　实验使用 net_pcap 输入和 net_null 输出，验证的是简化 IPv4 路由选择与 ACL。它没有展示生产路由协议或完整的线速路由器。</p><div class="evidence"><h3>先预测，再核对</h3><p>现有回放里 48 帧分成转发 24、ACL 丢 12、路由未命中 12。假定那 12 个 ACL 命中的包也有匹配路由，临时移除该条 ACL，其他输入、路由和正常 TX 均保持原样，你会先查哪两个计数？</p><details><summary>展开推演</summary><p>先查 acl_drops 和 forwarded_packets。代码先判 ACL 后做 route_lookup，原来被拦下的 12 帧现在应交给匹配路由。预测转发 36、ACL 丢 0、路由未命中仍为 12，匹配路由的命中数也应相应增加。这是给定假设的推演，记录原始数值仍是 24/12/12。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-dpdk-advanced/project-dpdk-l3-forwarder-lite/app/main.c">ACL、route_lookup 及统计</a><small>main.c</small></li>
+<li><a href="../../../../track-dpdk-advanced/project-dpdk-l3-forwarder-lite/records/20260629-213104-l3-forwarder/SUMMARY.md">48 帧的去向对账</a><small>SUMMARY.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-dpdk-vfio-iommu-boundary.html">上一课 · 看懂设备访问与 DMA 隔离的区别</a></li><li><a href="project-dpdk-flow-pipeline.html">下一课 · 同一类流如何经过查表、动作和 worker</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">DPDK 进阶 · 规则、队列和内存放置</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

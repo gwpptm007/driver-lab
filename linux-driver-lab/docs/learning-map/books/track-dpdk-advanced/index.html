@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DPDK 进阶 · 规则、队列和内存放置 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">linux-driver-lab / track-dpdk-advanced</p><h1>DPDK 进阶 · 规则、队列和内存放置</h1><p class="dek">一条流交给哪个核，表规则又由谁维护？</p></div><section><h2>这一册怎样读</h2><p>第一组实验逐件检查 mbuf、RSS、NUMA 和 VFIO 能力。之后把这些约束带进轻量 L3 转发和多 worker 的流规则管线，用同样输入隔离配置与性能变化。</p><ol class="road" aria-label="本册学习路线"><li><a href="lab-dpdk-mbuf-mempool-deep-dive.html">查看包的存储</a></li><li><a href="lab-dpdk-rss-multiqueue.html">核对队列能力</a></li><li><a href="project-dpdk-l3-forwarder-lite.html">执行转发策略</a></li><li><a href="project-dpdk-flow-pipeline.html">组织多个 worker</a></li></ol><p class="prose">即使设计了两组 queue/lcore 绑定，pcap PMD 返回一个 RX 队列、RETA 为零时，这个环境就不能产出真实双队列分流数据。先读能力，再解释性能。</p></section>
+<section id="volume-principle"><h2>两个 worker 都有一半流量，说明硬件已经把流均匀分开了吗？</h2><p>收包到处理之间有两个可能的分流点。RSS 可先在设备上根据报头哈希与 RETA 决定 RX 队列；也可以由 main 从唯一 RXQ 取回一批 mbuf，再通过两条软件 ring 分给不同 worker。二者都能产生外观相似的每核图表，但只有前者的队列统计发生在应用开始分发以前。</p><ol class="road"><li><a href="lab-dpdk-rss-multiqueue.html">查看入口 PMD 确实提供几条队列</a></li><li><a href="project-dpdk-flow-pipeline.html">定位 main 到 worker 的软件分流</a></li><li><a href="lab-dpdk-numa-burst-tuning.html">分开测批处理、核与内存放置</a></li></ol><p class="read-across">net_pcap 报 max_rx_queues=1，而软件 worker 实验得到 32/32。把两个分流点分开，就能解释同一环境为何能同时产生这两个结论。</p></section><section><h2>子项目阅读顺序</h2><ul class="group-list">
+<li><div><a href="lab-dpdk-mbuf-mempool-deep-dive.html">把一个 mbuf 的地址、长度和引用数读明白</a><span class="unit-name">lab-dpdk-mbuf-mempool-deep-dive</span></div><span class="sub">buf_addr 指向哪里，为什么它与实际报文开头可以不同？</span></li>
+<li><div><a href="lab-dpdk-rss-multiqueue.html">先问设备能提供几条 RX 队列</a><span class="unit-name">lab-dpdk-rss-multiqueue</span></div><span class="sub">写下两条队列各绑一颗核，为什么程序仍然没法验证 RSS？</span></li>
+<li><div><a href="lab-dpdk-numa-burst-tuning.html">对同一份输入只改变 burst 与缓存</a><span class="unit-name">lab-dpdk-numa-burst-tuning</span></div><span class="sub">包数相同，burst 调大后为什么 poll 次数会变？</span></li>
+<li><div><a href="lab-dpdk-vfio-iommu-boundary.html">看懂设备访问与 DMA 隔离的区别</a><span class="unit-name">lab-dpdk-vfio-iommu-boundary</span></div><span class="sub">看到网卡被一个驱动占用，怎样判断能否用 VFIO 做带隔离的设备访问？</span></li>
+<li><div><a href="project-dpdk-l3-forwarder-lite.html">先过 ACL，再为目的 IPv4 地址选出口</a><span class="unit-name">project-dpdk-l3-forwarder-lite</span></div><span class="sub">同样进入程序的三个包，为什么可能分别计入转发、ACL 丢弃和路由未命中？</span></li>
+<li><div><a href="project-dpdk-flow-pipeline.html">同一类流如何经过查表、动作和 worker</a><span class="unit-name">project-dpdk-flow-pipeline</span></div><span class="sub">一个包含 IP 和端口的包怎样变成能更新、能计数、能老化的流表项？</span></li>
+<li><div><a href="project-dpdk-advanced-summary.html">从性能主张倒查测量条件</a><span class="unit-name">project-dpdk-advanced-summary</span></div><span class="sub">同事说“多核更快”，你需要先向他要哪几项记录？</span></li></ul></section><section><h2>本目录的配套材料</h2><ul class="support"><li><a href="../../../../track-dpdk-advanced/README.md">本目录原始导读</a></li><li><a href="../../../../track-dpdk-advanced/docs/fundamentals/README.md">专题知识底座与原理图</a></li><li><a href="../../../../track-dpdk-advanced/tests/TEST_FLOW.md">测试流程与验收项</a></li></ul></section><section><h2>接着可以读</h2><ul class="related"><li><a href="../track-dpdk/index.html">DPDK · 用户态如何接管一批包</a></li><li><a href="../track-rdma-core/index.html">RDMA · 从对象生命周期到单边 KV</a></li><li><a href="../projects/index.html">综合项目 · 从软件交付到实卡复验</a></li><li><a href="../../index.html#placement">回到连续图解</a></li></ul></section>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

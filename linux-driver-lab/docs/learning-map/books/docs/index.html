@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>全仓文档 · 路线、状态与验收 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">linux-driver-lab / docs</p><h1>全仓文档 · 路线、状态与验收</h1><p class="dek">从总体架构看到一个名词后，去哪儿找那次实验的原始数据？</p></div><section><h2>这一册怎样读</h2><p>先看方向和层次，再核对项目状态，最后从具体项目的 records 或 tests 回到同一环境的输入输出。这里把八份顶层文档放回它们各自承担的阅读任务。</p><p class="prose">读进度表时把“计划了”“软件功能通过”“设备已复验”写成三种结论。例如软件 RDMA 可以验证写入和回执，判断硬件性能需要另一类拓扑与数据。</p></section>
+<section id="volume-principle"><h2>怎样审核一句“已经通过”，在记录缺失时也不误判？</h2><p>先把笼统说法改写为输入、对象和预期输出，再查对应记录的运行环境、实际命令和退出状态。例如 Day20 的 dry-run 可审查回归计划和参数，却不能填作完整运行成功；跨路径报告中的 skipped 也要保留，即使汇总表已经给了数字。这样，缺设备、缺观测窗口与被测功能实际失败分别有明确的依据。</p><ol class="road"><li><a href="../foundation/day20.html">对照 dry-run 与真实回归</a></li><li><a href="../project-linux-network-data-plane/index.html">区分探针跳过与被测计数为零</a></li><li><a href="../projects/learning-tools.html">核对文档校验覆盖了哪些对象</a></li></ol><p class="read-across">可以把每项主张旁写成“原始输出在哪、由谁产生、这次有没有执行”。三项中有空缺，就回到原始记录补证或缩小表述。</p></section><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">进度表中的结论</b>
+<span class="map-verb">定位</span>
+<b class="map-node">具体实验与源码</b>
+<span class="map-verb">复核</span>
+<b class="map-node">当次输入、拓扑和输出</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>把“该功能已通过”改成一个别人可以反驳的结论</h2>
+<p>一次技术结论至少有输入、处理边界、输出。写“DPDK 转发成功”，读者无法判断输入是 pcap 还是物理端口，输出是 TX 入队还是收到对端业务回执。相同代码在两种环境中都能启动，证据含义可能完全不同。</p><p>比较两类实物。Gateway 的负例保留本地写入完成，却破坏目标内容，能检验远端是否真的逐条比对。跨路径报告旁边的 watcher 日志却写采集被跳过，这时所有有关内核命中次数的结论都需要补样。把原始记录及其相反情形都找出来，才知道一个 PASS 为哪条命题提供了支持。</p>
+<figure class="depth-figure"><figcaption>把三个词换成可检查的证据</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">把三个词换成可检查的证据</title><desc id="plate-desc">本地已接收，写下的说法：固定输入与端口，需要的最小观察：应用 RX 或描述符增量。远端已核验，写下的说法：指定的记录序号和内容，需要的最小观察：接收端逐条比较及故意损坏时的拒绝。某处零命中，写下的说法：探针、窗口及阳性对照，需要的最小观察：确认采集成功，再读取零增量</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">写下的说法</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">需要的最小观察</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">本地已接收</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">固定输入与端口</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">应用 RX 或描述符增量</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">远端已核验</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">指定的记录序号和内容</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">接收端逐条比较及故意损坏时的拒绝</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">某处零命中</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">探针、窗口及阳性对照</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">确认采集成功，再读取零增量</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>本地已接收</h4><dl><dt>写下的说法</dt><dd>固定输入与端口</dd><dt>需要的最小观察</dt><dd>应用 RX 或描述符增量</dd></dl></div><div class="lane-step"><h4>远端已核验</h4><dl><dt>写下的说法</dt><dd>指定的记录序号和内容</dd><dt>需要的最小观察</dt><dd>接收端逐条比较及故意损坏时的拒绝</dd></dl></div><div class="lane-step"><h4>某处零命中</h4><dl><dt>写下的说法</dt><dd>探针、窗口及阳性对照</dd><dt>需要的最小观察</dt><dd>确认采集成功，再读取零增量</dd></dl></div></div><p class="figure-note">从左向右补条件，从右向左复核结论的边界。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>有人只贴 PASS 和一张全零表。先要哪两份证据，才能区分功能通过与采集缺失？</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　应先核对输入、环境和真实采集日志，再要一个能预期失败或产生非零结果的对照。重复打印同一份 PASS 无法回答这两个问题。</p><p><strong>核对</strong>　以 06_TEST_GUIDE 的字段复核一份记录，再用 Gateway 的损坏输入与 watcher 的 skipped 日志分别演练。</p></details></div>
+<p class="sources"><a href="../../../06_TEST_GUIDE.md">实验记录字段</a> · <a href="../../../../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md">保留本地成功的远端负例</a> · <a href="../../../../project-linux-network-data-plane/records/20260607_170220-cross-trace/bpftrace_watcher.log">缺测的反例</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>这个目录解决什么问题</h2><p>docs 负责解释工程的范围和口径。路线图给顺序，总体进度描述已有结果，验收记录才写具体输入、环境和输出。三份材料相互参照，才能决定应该跳进哪个子项目。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>先用 01_PROGRAMS 和 04_ARCHITECTURE 定位关心的数据对象，再进对应实验目录寻找源码。</li>
+<li>用 03_PROGRESS 找状态，以 06_TEST_GUIDE 的字段检查环境、输入和输出是否齐全。缺少当次运行记录时保留不确定性。</li>
+<li>从 07_FOUNDATION_REVIEWS 回看五周基础的分工，再沿 08_ACCELERATION_ROADMAP 挑选能够复用这项知识的进阶实验。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>关键输出：
+- dmesg:
+- /dev:
+- /sys:
+- /sys/kernel/debug:</code></pre><figcaption>这些字段留给实际输出；把环境与观察点填写清楚，其他人才知道怎样复核。</figcaption></figure><p class="cite"><a href="../../../06_TEST_GUIDE.md">06_TEST_GUIDE.md</a> · 第 24–28 行</p></section>
+<section><h2>怎么验证</h2><p>任选“软件转发可用”或“支持硬件卸载”，写下各自最低限度的观测点。沿 05_START_HERE 到一项具体实验，找出它实际覆盖到哪一步。</p>
+<p class="boundary"><strong>证据范围</strong>　这些文档承担导航与复盘。个人读过哪些章节，需要由读者自己确认。</p><div class="evidence"><h3>先预测，再核对</h3><p>路线图写了六个块 I/O 阶段，但眼前只找到两个项目目录，能把六项写成已实现吗？</p><details><summary>展开推演</summary><p>应分别记录规划范围和已落盘材料。现有 ramdisk 和汇总目录提供设计与验收口径，要把状态推进到运行通过，还需要实现和原始读写记录。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../01_PROGRAMS.md">方向与阶段</a><small>01_PROGRAMS.md</small></li>
+<li><a href="../../../02_EXPERT_REVIEW.md">评审视角</a><small>02_EXPERT_REVIEW.md</small></li>
+<li><a href="../../../03_PROGRESS.md">进展口径</a><small>03_PROGRESS.md</small></li>
+<li><a href="../../../04_ARCHITECTURE.md">项目总体关系</a><small>04_ARCHITECTURE.md</small></li>
+<li><a href="../../../05_START_HERE.md">按问题选择入口</a><small>05_START_HERE.md</small></li>
+<li><a href="../../../06_TEST_GUIDE.md">实验记录字段</a><small>06_TEST_GUIDE.md</small></li>
+<li><a href="../../../07_FOUNDATION_REVIEWS.md">基础五周复盘</a><small>07_FOUNDATION_REVIEWS.md</small></li>
+<li><a href="../../../08_ACCELERATION_ROADMAP.md">网络加速路线</a><small>08_ACCELERATION_ROADMAP.md</small></li></ul></aside></div><section><h2>接着可以读</h2><ul class="related"><li><a href="../foundation/index.html">驱动基础 · 五周实验</a></li><li><a href="../project-linux-network-data-plane/index.html">网络数据面 · 六条路径的横向实验</a></li><li><a href="../projects/index.html">综合项目 · 从软件交付到实卡复验</a></li><li><a href="../../index.html#proof">回到连续图解</a></li></ul></section>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

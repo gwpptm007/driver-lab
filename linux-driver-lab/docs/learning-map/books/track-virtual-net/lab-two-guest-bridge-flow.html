@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>让网桥把同一帧送入另一台 guest · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">虚拟网络 · 跟一帧穿过 guest 与 host</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-virtual-net/lab-two-guest-bridge-flow</p><h1>让网桥把同一帧送入另一台 guest</h1><p class="dek">guest A 发给 guest B，host 的哪个接口决定应从哪里转出去？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">guest A 的源帧</b>
+<span class="map-verb">进入</span>
+<b class="map-node">tap-vnet-a</b>
+<span class="map-verb">网桥按目的 MAC 转发</span>
+<b class="map-node">tap-vnet-b</b>
+<span class="map-verb">交给</span>
+<b class="map-node">guest B</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>FDB 里的 B 端口从哪来？桥是看到谁的流量才学到它？</h2>
+<p>网桥从收到帧的源 MAC 学习入端口，再按目的 MAC 决定向何处转发。当 A 首次寻找 B 时，ARP 请求通常使用广播目的地址，B 的回复携带 B 为源地址，这时桥才有依据把 B 的 MAC 关联到 tap-vnet-b。A 的邻居缓存与主机的 FDB 尽管都在学习，此次增加的是不同类型的条目。</p><p>当双方位于同一二层网段时，A 发送给 B 的单播帧可由主机网桥直接在两个转发端口之间交换，host 的桥 IP 不需要作为下一跳参与这次单播路由。因而证明 guest 到 host 可达仍不足以证明 B 端口可用。核对双端 MAC/FDB、端口状态和从 B 返回的具体 ping 序号，能把路径闭合。</p>
+<figure class="depth-figure"><figcaption>冷启动时按帧的源和目的分开看</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">冷启动时按帧的源和目的分开看</title><desc id="plate-desc">A 发 ARP 请求，网桥得到的新信息：学习 A 的源 MAC 在 tap-a，该帧如何离开桥：广播到允许转发的其他端口。B 发 ARP 回复，网桥得到的新信息：学习 B 的源 MAC 在 tap-b，该帧如何离开桥：可按已知 A 的端口发回复。A 发后续单播，网桥得到的新信息：再次确认 A 的入端口，该帧如何离开桥：命中 B 的 FDB 项发向 tap-b</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">网桥得到的新信息</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">该帧如何离开桥</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">A 发 ARP 请求</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">学习 A 的源 MAC 在 tap-a</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">广播到允许转发的其他端口</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">B 发 ARP 回复</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">学习 B 的源 MAC 在 tap-b</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">可按已知 A 的端口发回复</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">A 发后续单播</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">再次确认 A 的入端口</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">命中 B 的 FDB 项发向 tap-b</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>A 发 ARP 请求</h4><dl><dt>网桥得到的新信息</dt><dd>学习 A 的源 MAC 在 tap-a</dd><dt>该帧如何离开桥</dt><dd>广播到允许转发的其他端口</dd></dl></div><div class="lane-step"><h4>B 发 ARP 回复</h4><dl><dt>网桥得到的新信息</dt><dd>学习 B 的源 MAC 在 tap-b</dd><dt>该帧如何离开桥</dt><dd>可按已知 A 的端口发回复</dd></dl></div><div class="lane-step"><h4>A 发后续单播</h4><dl><dt>网桥得到的新信息</dt><dd>再次确认 A 的入端口</dd><dt>该帧如何离开桥</dt><dd>命中 B 的 FDB 项发向 tap-b</dd></dl></div></div><p class="figure-note">第二行的学习来自 B 作为源发送，不是来自“目标地址写了 B”。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>推演 A 先启动、B 尚未发出任何帧。此时只在 FDB 看到 A 的 MAC，能给 B 填什么状态？</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　最多能说明当前快照没有学到 B 的动态位置。B 未启动、没有发包或条目已老化等情况都可能产生相似结果。</p><p><strong>核对</strong>　对照两侧 QEMU 的 MAC/TAP 参数、FDB 变化和端口 forwarding 状态，再用 B 回复的序号判定双向是否走通。</p></details></div>
+<p class="sources"><a href="../../../../track-virtual-net/lab-two-guest-bridge-flow/docs/03_L2_FORWARDING_MODEL.md">二层转发与学习模型</a> · <a href="../../../../track-virtual-net/lab-two-guest-bridge-flow/scripts/generate_two_guest_qemu_args.sh">两个前端和两个 TAP</a> · <a href="../../../../track-virtual-net/lab-two-guest-bridge-flow/records/20260426_005000-two-guest-bridge-flow/SUMMARY.md">FDB 与客机应答记录</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#receive">通知、NAPI 与 socket</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>同一个二层网桥学习入帧的源 MAC 和端口。目的 MAC 已学习时，网桥查 FDB 找到出口；同网段两台客机可以经两个 TAP 转发，无需主机进行 IP 路由。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>给 A、B 分别设置不同的 MAC 和 IP，并将两个 TAP 接到同一 br-vnet0。</li>
+<li>A 与 B 先完成邻居解析。网桥从各自收到的帧学习源 MAC 在 tap-vnet-a 还是 tap-vnet-b。</li>
+<li>发送目的为另一台客机的帧，对照网桥两个端口的 forwarding 状态、FDB 条目及 guest 收到的回复。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>- tap-vnet-a: attached to br-vnet0, guest A 的 tap
+- tap-vnet-b: attached to br-vnet0, guest B 的 tap
+- guest A: eth0 = 192.168.100.2/24 (MAC 52:54:00:12:34:a1)</code></pre><figcaption>先把各 TAP 对应回 guest，再按桥端口解释二层转发。</figcaption></figure><p class="cite"><a href="../../../../track-virtual-net/lab-two-guest-bridge-flow/records/20260426_005000-two-guest-bridge-flow/SUMMARY.md">SUMMARY.md</a> · 第 8–10 行</p></section>
+<section><h2>怎么验证</h2><p>记录将末尾 a1 的 MAC 映射到 tap-vnet-a，末尾 b1 映射到 tap-vnet-b；两端口都为 forwarding，也保存了 B 给 A 的 ping 回复。</p>
+<p class="boundary"><strong>证据范围</strong>　该次记录提到两台 guest 启动时刻不同，早期应答的延迟不适合用来衡量网桥的稳态转发性能。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-virtual-net/lab-two-guest-bridge-flow/docs/03_L2_FORWARDING_MODEL.md">二层转发与学习模型</a><small>03_L2_FORWARDING_MODEL.md</small></li>
+<li><a href="../../../../track-virtual-net/lab-two-guest-bridge-flow/scripts/generate_two_guest_qemu_args.sh">两个前端和两个 TAP</a><small>generate_two_guest_qemu_args.sh</small></li>
+<li><a href="../../../../track-virtual-net/lab-two-guest-bridge-flow/records/20260426_005000-two-guest-bridge-flow/SUMMARY.md">FDB 与客机应答记录</a><small>SUMMARY.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="lab-virtio-vhost-kick-notify.html">上一课 · 保持拓扑不变，只替换 virtqueue 后端</a></li><li><a href="project-virtual-net-end-to-end.html">下一课 · 用三种拓扑验收虚拟网络链路</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">虚拟网络 · 跟一帧穿过 guest 与 host</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

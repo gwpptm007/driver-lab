@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把三种内核配置放进同一场实验 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day17</p><h1>把三种内核配置放进同一场实验</h1><p class="dek">如何确认镜像缩小后，guest 中的 perf 和已有驱动仍可运行？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">三组 profile</b>
+<span class="map-verb">各自构建</span>
+<b class="map-node">三组镜像与 rootfs</b>
+<span class="map-verb">启动并采样</span>
+<b class="map-node">按轮次归档的记录</b>
+<span class="map-verb">对齐指标</span>
+<b class="map-node">跨轮比较表</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>镜像小了 7204 KiB，为什么还不能据此承诺启动更快？</h2>
+<p>镜像体积是某次构建的静态属性，同一文件重复测量应得到相同字节数。启动时间是运行结果，随宿主调度、guest 初始化、时间戳起点等变化。本轮 baseline、round1、round2b 均完成基本回归，镜像依次变小，但启动时间依次为 2019、3028、2018 ms，趋势并不一致。</p><p>归档里三组 rootfs 以 KiB 计都是 8128，同时其 SHA-256 不同。因此即使取整后的大小相等，也不能把它们当作完全相同的控制变量。用这份三行结果可以量化体积差并确定功能覆盖；要研究稳定的启动延迟，还需要重复样本与一致的输入。</p>
+<figure class="depth-figure"><figcaption>三种 profile 的同列对照</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">三种 profile 的同列对照</title><desc id="plate-desc">baseline，Image 大小：34621 KiB，启动一次的耗时：2019 ms，perf 可用性：命令与 smoke 均通过。round1，Image 大小：33539 KiB，启动一次的耗时：3028 ms，perf 可用性：命令与 smoke 均通过。round2b，Image 大小：27417 KiB，启动一次的耗时：2018 ms，perf 可用性：命令与 smoke 均通过</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">Image 大小</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">启动一次的耗时</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">perf 可用性</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">baseline</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">34621 KiB</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">2019 ms</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">命令与 smoke 均通过</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">round1</tspan></text><rect x="164" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">33539 KiB</tspan></text><rect x="427" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">3028 ms</tspan></text><rect x="690" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v43" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">命令与 smoke 均通过</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">round2b</tspan></text><rect x="164" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">27417 KiB</tspan></text><rect x="427" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 197 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">2018 ms</tspan></text><rect x="690" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 197 v43" stroke="#825028" stroke-width="3"/><text x="705" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">命令与 smoke 均通过</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>baseline</h4><dl><dt>Image 大小</dt><dd>34621 KiB</dd><dt>启动一次的耗时</dt><dd>2019 ms</dd><dt>perf 可用性</dt><dd>命令与 smoke 均通过</dd></dl></div><div class="lane-step"><h4>round1</h4><dl><dt>Image 大小</dt><dd>33539 KiB</dd><dt>启动一次的耗时</dt><dd>3028 ms</dd><dt>perf 可用性</dt><dd>命令与 smoke 均通过</dd></dl></div><div class="lane-step"><h4>round2b</h4><dl><dt>Image 大小</dt><dd>27417 KiB</dd><dt>启动一次的耗时</dt><dd>2018 ms</dd><dt>perf 可用性</dt><dd>命令与 smoke 均通过</dd></dl></div></div><p class="figure-note">把三列分开读：大小差可直接计算，一次运行的时间差不能替代时延分布。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>若要检验“round2b 启动更快”，设定固定触发与停止标志，轮换启动次序，为同一 profile 重复采样。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　若差异主要来自调度抖动，重复样本可能重叠；若有稳定影响，应在多次窗口中可重复观察。</p><p><strong>核对</strong>　先比对镜像和 rootfs 身份，再比较多次启动的中位数与离散度；原报告只代表已留存的一组。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day17/run_compare_rounds.sh">三轮运行入口</a> · <a href="../../../../foundation/day17/records/compare-20260314-231137.md">按配置对齐的测量与散列</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>为每个 profile 分别构建、启动并采样；给产物留下摘要和散列，可以检查输入是否混用。perf 要同时具备内核支持和用户程序的依赖。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>准备 baseline、round1、round2b，并将适用于 ARM64 的 perf 和所需依赖放进 rootfs。</li>
+<li>分别运行构建与 guest 采集，检查模块、跟踪、perf_bin_ok 和 perf_smoke_ok。</li>
+<li>compare_results.py 将三个记录目录汇到同一张表，保留配置和镜像散列。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>- **baseline**: status=PASS, boot_ms=2019, image_kib=34621, rootfs_kib=8128, perf=yes/yes, remarks=
+- **round1**: status=PASS, boot_ms=3028, image_kib=33539, rootfs_kib=8128, perf=yes/yes, remarks=
+- **round2b**: status=PASS, boot_ms=2018, image_kib=27417, rootfs_kib=8128, perf=yes/yes, remarks=</code></pre><figcaption>三行的镜像大小不同而 perf 检查均通过；在这个基线上可以同时讨论体积变化与功能保留。</figcaption></figure><p class="cite"><a href="../../../../foundation/day17/records/compare-20260314-231137.md">compare-20260314-231137.md</a> · 第 5–7 行</p></section>
+<section><h2>怎么验证</h2><p>仓库三组均标 PASS，镜像从基线 34621 KiB 减至 round2b 的 27417 KiB，三组 perf 检查均为 yes。</p>
+<p class="boundary"><strong>证据范围</strong>　每个 profile 这里列的是一次记录；一次启动时间差不足以证明有稳定的启动提速。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day17/run_compare_rounds.sh">三轮运行入口</a><small>run_compare_rounds.sh</small></li>
+<li><a href="../../../../foundation/day17/records/compare-20260314-231137.md">按配置对齐的测量与散列</a><small>compare-20260314-231137.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day16.html">上一课 · 追踪 Kconfig 裁剪后的回选</a></li><li><a href="day18.html">下一课 · 把裁剪选项按用途重组</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

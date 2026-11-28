@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>把 v17 媒体面经验映射到现有实现 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">DPDK · 用户态如何接管一批包</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-dpdk/project-dpdk-v17-legacy-review</p><h1>把 v17 媒体面经验映射到现有实现</h1><p class="dek">迁移 KNI、UIO 和 UDP 改写时，怎样分清要保留的业务行为和可更换的接口？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">旧项目 KNI 回注</b>
+<span class="map-verb">拆出职责</span>
+<b class="map-node">把指定流量交回内核</b>
+<span class="map-verb">对照迁移方案</span>
+<b class="map-node">TAP 等候选接口</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>迁移旧媒体面程序，哪些接口变化要在真实包路径里重新验证？</h2>
+<p>传统构建变量改为 pkg-config 或 Meson，首先解决的是如何链接到当前 DPDK。即使编译通过，系统还需要让测试设备由合适的内核驱动认领、让 EAL 找到 PMD、让应用配置正确的队列。编译成功和设备可收包之间隔着数个可独立失败的环节。</p><p>旧项目若借助 KNI 让部分帧回到内核，迁移时还要重新定义例外流量的交付边界。TAP、virtio/vhost 和 AF_XDP 在内核接口、共享内存、调用方向上各自不同。选择候选路径时先写出需交付什么帧、交给谁、什么时候归还缓冲，再为该边界设计观测点。</p>
+<figure class="depth-figure"><figcaption>以三类接口审查同一次迁移</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">以三类接口审查同一次迁移</title><desc id="plate-desc">构建，旧契约：make 与 RTE_SDK，现代复验：核对当前编译链接参数。接管设备，旧契约：依赖指定绑定驱动，现代复验：验证绑定、PMD 和队列能力。快速转发，旧契约：批量接手一组 mbuf，现代复验：在固定输入上核对 RX/TX 和短发。例外包入内核，旧契约：应用期望内核侧消费帧，现代复验：选定交付机制，独立核对接收者</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">旧契约</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">现代复验</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">构建</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">make 与 RTE_SDK</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">核对当前编译链接参数</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">接管设备</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">依赖指定绑定驱动</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">验证绑定、PMD 和队列能力</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">快速转发</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">批量接手一组 mbuf</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">在固定输入上核对 RX/TX 和短发</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">例外包入内核</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">应用期望内核侧消费帧</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">选定交付机制，独立核对接收者</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>构建</h4><dl><dt>旧契约</dt><dd>make 与 RTE_SDK</dd><dt>现代复验</dt><dd>核对当前编译链接参数</dd></dl></div><div class="lane-step"><h4>接管设备</h4><dl><dt>旧契约</dt><dd>依赖指定绑定驱动</dd><dt>现代复验</dt><dd>验证绑定、PMD 和队列能力</dd></dl></div><div class="lane-step"><h4>快速转发</h4><dl><dt>旧契约</dt><dd>批量接手一组 mbuf</dd><dt>现代复验</dt><dd>在固定输入上核对 RX/TX 和短发</dd></dl></div><div class="lane-step"><h4>例外包入内核</h4><dl><dt>旧契约</dt><dd>应用期望内核侧消费帧</dd><dt>现代复验</dt><dd>选定交付机制，独立核对接收者</dd></dl></div></div><p class="figure-note">比较的是工程契约和实测边界；迁移文档不能代替一次新设备运行。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>把旧程序的验收从“能构建”改成“普通 UDP 转发且例外流量回到内核”。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　至少需要构建、用户态转发、内核接收三组证据。单一 pcap→null 运行只能覆盖其中一部分。</p><p><strong>核对</strong>　用迁移清单给这三个目标分别标出记录，再对照 KNI/UIO/VFIO/vhost 复盘找出仍缺的观察点。</p></details></div>
+<p class="sources"><a href="../../../../track-dpdk/project-dpdk-v17-legacy-review/docs/03_V17_TO_MODERN_MAPPING.md">新旧接口与构建方式</a> · <a href="../../../../track-dpdk/project-dpdk-v17-legacy-review/docs/04_KNI_UIO_VFIO_VHOST_REVIEW.md">设备访问与回内核边界</a> · <a href="../../../../track-dpdk/project-dpdk-v17-legacy-review/docs/06_MIGRATION_CHECKLIST.md">迁移复验清单</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#setup">EAL、设备绑定与建队列</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>旧接口名包含了当时的实现选择。先把它还原成职责，例如收包、把流量交给内核或修改媒体头，再为每项职责寻找现代实现与可验证的输入输出。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从重建文档挑一条旧媒体流，写下入口、内核边界、改写字段和出口。</li>
+<li>用迁移表查 KNI、UIO、VFIO、vhost 各自解决的环节；设备访问与向内核交付流量是两个不同的问题。</li>
+<li>回到现代媒体网关的回放记录，标出已经有实现和计数的行为，并在迁移清单中保留尚待复验的项目。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>| 队列模型 | RXQ/TXQ + lcore 绑定 | 当前 lab 先单队列，后续可多队列 |
+| 回内核 | KNI 常见 | 更倾向 tap/virtio/vhost/AF_XDP 等替代设计 |
+| 项目形态 | 媒体面转发模块 | media-gateway-lite / fastpath-lite |</code></pre><figcaption>先把旧方案分成设备绑定、回到内核等职责，再分别寻找现代接口，可避免把 UIO 和 KNI 当成同一种能力。</figcaption></figure><p class="cite"><a href="../../../../track-dpdk/project-dpdk-v17-legacy-review/docs/03_V17_TO_MODERN_MAPPING.md">03_V17_TO_MODERN_MAPPING.md</a> · 第 12–14 行</p></section>
+<section><h2>怎么验证</h2><p>拿“旧 UDP 改写”做一次迁移复述，分别指出旧设计、现代网关实现和回放验收三份材料的位置。</p>
+<p class="boundary"><strong>证据范围</strong>　此目录是迁移复盘和材料整理。历史设计映射本身没有执行旧版生产二进制，也不提供新旧性能对比。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-dpdk/project-dpdk-v17-legacy-review/docs/03_V17_TO_MODERN_MAPPING.md">旧版到现代实现的映射</a><small>03_V17_TO_MODERN_MAPPING.md</small></li>
+<li><a href="../../../../track-dpdk/project-dpdk-v17-legacy-review/docs/04_KNI_UIO_VFIO_VHOST_REVIEW.md">内核交付与设备访问对照</a><small>04_KNI_UIO_VFIO_VHOST_REVIEW.md</small></li>
+<li><a href="../../../../track-dpdk/project-dpdk-v17-legacy-review/docs/06_MIGRATION_CHECKLIST.md">迁移核对清单</a><small>06_MIGRATION_CHECKLIST.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="project-dpdk-media-gateway-lite.html">上一课 · 跟一帧媒体 UDP 走过规则表</a></li><li><a href="project-dpdk-track-summary.html">下一课 · 把 DPDK 各站证据串成一条链</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">DPDK · 用户态如何接管一批包</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

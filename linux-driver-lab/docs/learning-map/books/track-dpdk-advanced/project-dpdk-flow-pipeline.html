@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>同一类流如何经过查表、动作和 worker · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">DPDK 进阶 · 规则、队列和内存放置</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">track-dpdk-advanced/project-dpdk-flow-pipeline</p><h1>同一类流如何经过查表、动作和 worker</h1><p class="dek">一个包含 IP 和端口的包怎样变成能更新、能计数、能老化的流表项？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">16 字节五元组键</b>
+<span class="map-verb">经 rte_hash 查询</span>
+<b class="map-node">已有 flow_rule</b>
+<span class="map-verb">原位修改 action</span>
+<b class="map-node">generation 更新</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>两个核同时查流表，为什么“指针稳定”还不能证明在线删表安全？</h2>
+<p>main 从单个 pcap RX 队列取包，再按源地址选择两个软件 ring。成功入队把 mbuf 的处理责任移交对应 worker。每个 ring 只有一个生产者和一个消费者，SP/SC 配置与此吻合。停止生产只保证以后不再发布新包，worker 要等自己那条队列排空后才能退出。</p><p>两种流表模式有不同的可变状态。共享模式在 worker 运行期间只读规则内容，命中计数另用原子操作；分片模式让每个 worker 拥有自己的表。生命周期实验里的原位修改保持指针位置稳定，只能证明那个测试里的更新路径。若将来允许并发删除，还得处理已经拿到旧指针的读者，例如先撤下索引，再等所有旧读者离开后回收。</p>
+<figure class="depth-figure"><figcaption>包所有权与查表对象分别怎样收尾</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 324" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">包所有权与查表对象分别怎样收尾</title><desc id="plate-desc">发布工作，main 与软件 ring：选 ring，成功入队移交 mbuf，worker 与流表：仅从自己的 ring 出队。处理数据，main 与软件 ring：生产端继续接收，worker 与流表：共享只读规则或使用私有分片。发出停止，main 与软件 ring：停止继续入队，worker 与流表：先排空再退出。销毁对象，main 与软件 ring：等待 worker 退出，worker 与流表：共享表的 owner 最后统一销毁</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="385" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">main 与软件 ring</tspan></text><rect x="559" y="2" width="385" height="43" rx="4" fill="#2a5574"/><text x="572" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="572" dy="0">worker 与流表</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">发布工作</tspan></text><rect x="164" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">选 ring，成功入队移交 mbuf</tspan></text><rect x="559" y="56" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 63 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">仅从自己的 ring 出队</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">处理数据</tspan></text><rect x="164" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">生产端继续接收</tspan></text><rect x="559" y="123" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 130 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">共享只读规则或使用私有分片</tspan></text><path d="M8 208 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">发出停止</tspan></text><rect x="164" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">停止继续入队</tspan></text><rect x="559" y="190" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 197 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">先排空再退出</tspan></text><circle cx="8" cy="276" r="5" fill="#17654e"/><text x="22" y="282" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">销毁对象</tspan></text><rect x="164" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 264 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">等待 worker 退出</tspan></text><rect x="559" y="257" width="385" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M561 264 v43" stroke="#2a5574" stroke-width="3"/><text x="574" y="283" fill="#213a33" font-size="16" font-weight="400"><tspan x="574" dy="0">共享表的 owner 最后统一销毁</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>发布工作</h4><dl><dt>main 与软件 ring</dt><dd>选 ring，成功入队移交 mbuf</dd><dt>worker 与流表</dt><dd>仅从自己的 ring 出队</dd></dl></div><div class="lane-step"><h4>处理数据</h4><dl><dt>main 与软件 ring</dt><dd>生产端继续接收</dd><dt>worker 与流表</dt><dd>共享只读规则或使用私有分片</dd></dl></div><div class="lane-step"><h4>发出停止</h4><dl><dt>main 与软件 ring</dt><dd>停止继续入队</dd><dt>worker 与流表</dt><dd>先排空再退出</dd></dl></div><div class="lane-step"><h4>销毁对象</h4><dl><dt>main 与软件 ring</dt><dd>等待 worker 退出</dd><dt>worker 与流表</dt><dd>共享表的 owner 最后统一销毁</dd></dl></div></div><p class="figure-note">这次的两个逻辑队列来自软件分发。共享表的原子计数不会自动让任意在线修改变得安全。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>推演 main 发布最后一个包后立刻置 stop，而 worker 仍未出队。若 worker 只检查 stop 就退出，会怎样？</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　队列中仍有一项尚未处理，聚合动作计数少一项，mbuf 的归还路径也被跳过。源码把 stop 与 ring 为空捆绑，正是为了处理这一时序。</p><p><strong>核对</strong>　对照 flow_worker.c 的退出条件，以及双 worker 记录中两个 queue 各 32 和动作总数。QSBR 文档可用于比较未来在线回收所需的额外协议。</p></details></div>
+<p class="sources"><a href="../../../../track-dpdk-advanced/project-dpdk-flow-pipeline/app/flow_worker.c">SP/SC 队列、退出条件和销毁次序</a> · <a href="../../../../track-dpdk-advanced/project-dpdk-flow-pipeline/tests/TEST_RECORD_20260713_PHASE3_WORKER.md">共享/分片表和软件分流实测</a> · <a href="../../../../track-dpdk-advanced/docs/fundamentals/04_CONCURRENCY_RCU_QSBR.md">读者退出与延迟回收</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/dpdk.html#workers">软件 ring 与并发读者</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>流表将解析出的固定五元组键与动作分开保存。改变表项即可改变后续包的决策；入口的软件分流决定哪个 worker 处理，硬件 RSS 和硬件 offload 则需要 PMD 另行支持。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>从以太、IPv4、UDP 报头构成固定 16 字节键，交给 rte_hash 精确匹配。</li>
+<li>查看 DROP、FORWARD、MARK 后转发以及 miss 的四个分支；在 add、update、delete 或 aging 前后追同一把键。</li>
+<li>入口经 rte_ring 把任务送给两个 worker，区分共享只读表与分片表，再核对每条规则的统计和 TSC 采样。</li>
+<li>用 rte_flow_validate 及设备信息单独检查硬件能力，将纯软件命中与可卸载性分别记录。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>if (rule != NULL) {
+    /* key 不变时原位更新 action，rte_hash 中的数据指针保持稳定。 */
+    rule-&gt;action.type = type;
+    rule-&gt;action.out_port = out_port;
+    rule-&gt;action.mark_id = mark_id;
+    rule-&gt;dynamic = dynamic != 0;
+    rule-&gt;generation = ++table-&gt;next_generation;
+    rule-&gt;last_seen_tsc = rte_rdtsc();
+    return 0;</code></pre><figcaption>已有键在原来的规则对象上修改动作，然后推进 generation 并刷新最后使用时间。</figcaption></figure><p class="cite"><a href="../../../../track-dpdk-advanced/project-dpdk-flow-pipeline/app/flow_table.c">flow_table.c</a> · 第 110–118 行</p></section>
+<section><h2>怎么验证</h2><p>基准回放的 64 个包分为四组，每组 16。再看 lifecycle 和 worker 的分阶段记录，能把“动作变了”和“哪个核处理”分开验证。</p>
+<p class="boundary"><strong>证据范围</strong>　pcap PMD 只有一个 RX 队列并缺少所需的硬件流接口；两个软件 worker 的成功结果没有测出硬件 RSS 或规则卸载性能。</p><div class="evidence"><h3>先预测，再核对</h3><p>一条五元组规则从 FORWARD 原位更新为 DROP，随后被老化清走。两个时刻同样不会转发，能用哪些观测区别它们？</p><details><summary>展开推演</summary><p>更新后该键仍在 rte_hash 中，命中计入 hash_hits 和 rule_drop；规则对象地址保持稳定，generation 递增。老化后查同一键会走 hash_misses 和 default_drop，槽位留给后续 add 复用。Phase 2 的 aging 用合成 TSC，可重复核对这个先后关系。</p></details></div></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../track-dpdk-advanced/project-dpdk-flow-pipeline/app/flow_pipeline.c">流量解析之后的决策路径</a><small>flow_pipeline.c</small></li>
+<li><a href="../../../../track-dpdk-advanced/project-dpdk-flow-pipeline/app/flow_worker.c">软件分发与 worker</a><small>flow_worker.c</small></li>
+<li><a href="../../../../track-dpdk-advanced/project-dpdk-flow-pipeline/tests/TEST_RECORD_20260713_PHASE2_LIFECYCLE.md">规则增删、更新与老化</a><small>TEST_RECORD_20260713_PHASE2_LIFECYCLE.md</small></li>
+<li><a href="../../../../track-dpdk-advanced/project-dpdk-flow-pipeline/tests/TEST_RECORD_20260713_PHASE4_CAPABILITY_BOUNDARY.md">硬件能力边界</a><small>TEST_RECORD_20260713_PHASE4_CAPABILITY_BOUNDARY.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="project-dpdk-l3-forwarder-lite.html">上一课 · 先过 ACL，再为目的 IPv4 地址选出口</a></li><li><a href="project-dpdk-advanced-summary.html">下一课 · 从性能主张倒查测量条件</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">DPDK 进阶 · 规则、队列和内存放置</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>

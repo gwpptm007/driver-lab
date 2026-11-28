@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>为五周驱动实验写下证据边界 · driver-lab 学习分册</title>
+<link rel="stylesheet" href="../reader.css">
+<link rel="stylesheet" href="../depth.css">
+</head>
+<body>
+<header><nav aria-label="阅读导航"><a href="../../atlas.html">driver-lab / 全仓书架</a><a href="index.html">驱动基础 · 五周实验</a><a href="../../atlas.html#lookup">查找子项目</a>
+<a href="../../index.html">连续图解</a></nav></header>
+<main id="top">
+<div class="hero"><p class="path">foundation/day35</p><h1>为五周驱动实验写下证据边界</h1><p class="dek">怎样把“功能正确”“更快”“足够稳”说成三个可以复核的判断？</p></div><figure class="mechanism"><figcaption>过程图</figcaption><div class="map-track"><b class="map-node">Day29 至 Day34 记录</b>
+<span class="map-verb">建立证据索引</span>
+<b class="map-node">功能与性能指标</b>
+<span class="map-verb">核对剩余风险</span>
+<b class="map-node">W5 报告与回滚点</b></div></figure>
+<section id="mechanism-detail" class="depth"><h2>同一周的结果怎样组合成可信的驱动结论？</h2>
+<p>从一次状态返回到可交付的系统结论，需要同时回答“数据是否正确、成本在哪里、重复运行是否收敛”。Day29 通过模式和往返校验解释 DMA，Day30 将同一缓冲映射给用户进程，Day31/32 分析调用与映射成本，Day33/34 再增加动态观测及稳定性边界。每一项保留自己的设备模型、输入和观察方法。</p><p>因此规格变化时，应选择与变化机制对应的回归。如果只调整映射生命周期，优先重验映射边界、内容和计时区间；如果改变中断或卸载流程，则补查通知、跟踪与装卸。风险表把未充分覆盖的函数跟踪和仅有 QEMU 环境的性能保留下来，为下一次选择实验提供依据。</p>
+<figure class="depth-figure"><figcaption>从改动类型反推最小复验集合</figcaption>
+<svg class="plate-svg" viewBox="0 0 944 257" role="img" aria-labelledby="plate-title plate-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="plate-title">从改动类型反推最小复验集合</title><desc id="plate-desc">DMA 寻址变化，首要观测点：src/dst 模式逐字节核对，交叉检验：两段命令与 IRQ 增量，本仓仍有的边界：QEMU EDU 的模型范围。映射寿命变化，首要观测点：映射长度、偏移与反复访问，交叉检验：同输入测延迟并核对内容，本仓仍有的边界：绝对性能需真实设备对照。退出与并发变化，首要观测点：worker 结果和装卸累计，交叉检验：查内核异常与失败返回，本仓仍有的边界：有限窗口无法覆盖所有交错</desc>
+<g font-family="Microsoft YaHei, PingFang SC, sans-serif"><rect x="164" y="2" width="253" height="43" rx="4" fill="#16644d"/><text x="177" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="177" dy="0">首要观测点</tspan></text><rect x="427" y="2" width="253" height="43" rx="4" fill="#2a5574"/><text x="440" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="440" dy="0">交叉检验</tspan></text><rect x="690" y="2" width="253" height="43" rx="4" fill="#825028"/><text x="703" y="30" fill="#fff" font-size="16" font-weight="650"><tspan x="703" dy="0">本仓仍有的边界</tspan></text><path d="M8 74 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="75" r="5" fill="#17654e"/><text x="22" y="81" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">DMA 寻址变化</tspan></text><rect x="164" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 63 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">src/dst 模式逐字节核对</tspan></text><rect x="427" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 63 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">两段命令与 IRQ 增量</tspan></text><rect x="690" y="56" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 63 v43" stroke="#825028" stroke-width="3"/><text x="705" y="82" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">QEMU EDU 的模型范围</tspan></text><path d="M8 141 v67" stroke="#8fae9a" stroke-width="2"/><circle cx="8" cy="142" r="5" fill="#17654e"/><text x="22" y="148" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">映射寿命变化</tspan></text><rect x="164" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 130 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">映射长度、偏移与反复访问</tspan></text><rect x="427" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 130 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">同输入测延迟并核对内容</tspan></text><rect x="690" y="123" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 130 v43" stroke="#825028" stroke-width="3"/><text x="705" y="149" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">绝对性能需真实设备对照</tspan></text><circle cx="8" cy="209" r="5" fill="#17654e"/><text x="22" y="215" fill="#284a3c" font-size="16" font-weight="650"><tspan x="22" dy="0">退出与并发变化</tspan></text><rect x="164" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M166 197 v43" stroke="#16644d" stroke-width="3"/><text x="179" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="179" dy="0">worker 结果和装卸累计</tspan></text><rect x="427" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M429 197 v43" stroke="#2a5574" stroke-width="3"/><text x="442" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="442" dy="0">查内核异常与失败返回</tspan></text><rect x="690" y="190" width="253" height="57" rx="3" fill="#fbfcf8" stroke="#b6c9b8"/><path d="M692 197 v43" stroke="#825028" stroke-width="3"/><text x="705" y="216" fill="#213a33" font-size="16" font-weight="400"><tspan x="705" dy="0">有限窗口无法覆盖所有交错</tspan></text></g></svg>
+<div class="small-diagram"><div class="lane-step"><h4>DMA 寻址变化</h4><dl><dt>首要观测点</dt><dd>src/dst 模式逐字节核对</dd><dt>交叉检验</dt><dd>两段命令与 IRQ 增量</dd><dt>本仓仍有的边界</dt><dd>QEMU EDU 的模型范围</dd></dl></div><div class="lane-step"><h4>映射寿命变化</h4><dl><dt>首要观测点</dt><dd>映射长度、偏移与反复访问</dd><dt>交叉检验</dt><dd>同输入测延迟并核对内容</dd><dt>本仓仍有的边界</dt><dd>绝对性能需真实设备对照</dd></dl></div><div class="lane-step"><h4>退出与并发变化</h4><dl><dt>首要观测点</dt><dd>worker 结果和装卸累计</dd><dt>交叉检验</dt><dd>查内核异常与失败返回</dd><dt>本仓仍有的边界</dt><dd>有限窗口无法覆盖所有交错</dd></dl></div></div><p class="figure-note">按改动影响的对象挑证据，比把多个项目的 PASS 数相加更有解释力。</p></figure>
+<div class="predict"><h3>改一个条件</h3><p>设想新版本只改变 worker 与卸载同步。将本周已有材料分成“应优先重跑”与“只提供上下文”。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　并发、装卸、异常日志应优先；某次旧的更低平均映射延迟，无法证明新的退出路径正确。</p><p><strong>核对</strong>　以 evidence index 找到确定的 run ID，再核对 risk register 标出的 Day33 覆盖缺口、性能平台和 Day34 回滚点。</p></details></div>
+<p class="sources"><a href="../../../../foundation/day35/output/day35_evidence_index.md">按天定位来源</a> · <a href="../../../../foundation/day35/output/day35_final_report.md">功能性能稳定性总结</a> · <a href="../../../../foundation/day35/output/day35_risk_register.md">已知风险与回滚依据</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#evidence">内核事件的证据边界</a></p></section>
+<div class="spread"><div class="reading">
+<section><h2>原理</h2><p>报告按结论绑定出处。字节比对证明传输正确，基准表刻画某种负载的时间，重复与错误注入限定了稳定性证据的范围。</p></section>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>用证据索引从 Day29 的数据校验追到 Day30 的映射与 Day31 的三条基准路径。</li>
+<li>把 Day32 前后比较、Day33 原始跟踪与 Day34 稳定性结果按运行环境归档。</li>
+<li>从风险登记表查看 trace 缺失的两个目标函数、QEMU 性能外推限制和回滚基线。</li></ol></section>
+<section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>| R1 | Day33 trace 覆盖完整性仍可继续优化 | Watch | 不影响基础通过，但会影响关键路径解释的完整性 | 继续优化 `set_graph_function` 与 workload 组合，补齐 `do_run_dma / wait_dma_idle` 视角 | Day34 |
+| R2 | 性能数据主要来自 QEMU EDU 教学环境 | Open | 不能直接外推真实硬件绝对性能 | 报告中明确环境限制，后续补真实硬件或更多内核版本验证 | Day32 |
+| R3 | 后续继续引入功能修改可能破坏稳定性基线 | Watch | 并发与模块循环结果可能退化 | 保留 Day34 稳定性回归为固定回归门槛 | Day34 |</code></pre><figcaption>风险表将观测覆盖不足、QEMU 性能外推和新改动引起的退化分开，并给出了不同的回归依据。</figcaption></figure><p class="cite"><a href="../../../../foundation/day35/output/day35_risk_register.md">day35_risk_register.md</a> · 第 5–7 行</p></section>
+<section><h2>怎么验证</h2><p>从最终报告挑出 irq_delta=2、延迟变化、1000 次装卸三个例子，各自找到原始记录并说明适用条件。</p>
+<p class="boundary"><strong>证据范围</strong>　Day35 汇总旧记录，没有在新的硬件上重测。风险项仍保留在报告中，后续改动可用 Day34 作为回归对照。</p></section>
+</div><aside><h2>对照仓库</h2><ul class="refs">
+<li><a href="../../../../foundation/day35/output/day35_evidence_index.md">按天定位来源</a><small>day35_evidence_index.md</small></li>
+<li><a href="../../../../foundation/day35/output/day35_final_report.md">功能性能稳定性总结</a><small>day35_final_report.md</small></li>
+<li><a href="../../../../foundation/day35/output/day35_risk_register.md">已知风险与回滚依据</a><small>day35_risk_register.md</small></li></ul></aside></div><nav class="next" aria-label="相邻阅读"><ul class="related"><li><a href="day34.html">上一课 · 并发、反复装卸和坏输入各检验什么</a></li><li><a href="../netdev/index.html">延伸 · 网络驱动 · 从 skb 到 XDP</a></li><li><a href="../track-block-io/index.html">延伸 · 块 I/O · 从网络队列迁移到存储</a></li></ul></nav>
+</main>
+<footer><nav aria-label="页尾导航"><a href="../../atlas.html">全部分册</a><a href="index.html">驱动基础 · 五周实验</a><a href="#top">回到页首 ↑</a></nav></footer>
+</body>
+</html>
