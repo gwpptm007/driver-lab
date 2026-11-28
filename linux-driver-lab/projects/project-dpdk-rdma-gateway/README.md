@@ -10,7 +10,7 @@
 
 DPDK-RDMA 综合 capstone：使用 DPDK 完成网络前端收包、解析和分类，通过有界 staging/ring 契约把请求交给 RDMA 后端，最终以 one-sided WRITE 写入远端服务内存。
 
-当前阶段：`DPDK_RDMA_GATEWAY_CURRENT_ENV_COMPLETE`（Phase 1-4 全部 PASS）。
+当前阶段包含 Phase 1–4 软件路径和 Phase 5 的有界批量 WRITE。真实 RNIC 性能、持续运行时的远端槽位复用及背压调优仍在路线图中。
 
 ## 当前完成
 
@@ -28,17 +28,20 @@ DPDK-RDMA 综合 capstone：使用 DPDK 完成网络前端收包、解析和分�
 - client 将 40-byte header + 32-byte payload 真实 WRITE 到 server remote MR。
 - client CQE 与 server remote record 验证均 PASS，并完成 slot generation 回收。
 - 在同一 client 进程中以 DPDK 主线程生产 request、RDMA worker 消费并提交真实 WRITE。
-- 历史 Phase 4 中 48 个请求全部得到 CQE，所有 slot 回到 FREE；尚不能据此覆盖所有 stop 交错，具体窗口见 HTML 第 03 章。
-- 135 上 clean build 后 Phase 1-4 联合回归通过。
+- 集成路径按 FIFO 顺序分配远端槽，server 逐条核对 ID、长度及 payload 后回执。
+- 每批最多 8 个 WRITE，只给尾项请求完成通知。worker 在收到对应 CQE 后按 generation 归还整批的 staging 槽。
+- 固定停机时的线程交错，验证最后入队的请求得到处理。另有测试模拟部分提交和异常 CQE，检查未确认的槽没有被提前归还。
 
 ## 快速测试
 
 ```bash
 cd linux-driver-lab/projects/project-dpdk-rdma-gateway
 make test
+make test-worker
 make test-phase2
 make test-phase3
 make test-phase4
+make test-phase5
 make test-all
 ```
 
@@ -49,6 +52,8 @@ DPDK_RDMA_GATEWAY_PHASE1_CONTRACT_PASS
 DPDK_RDMA_GATEWAY_PHASE2_INGRESS_PASS
 DPDK_RDMA_GATEWAY_PHASE3_RDMA_PASS
 DPDK_RDMA_GATEWAY_PHASE4_E2E_PASS
+DPDK_RDMA_GATEWAY_PHASE5_BATCH_PASS
+DPDK_RDMA_GATEWAY_CURRENT_ENV_COMPLETE
 ```
 
 ## 设计边界
@@ -63,4 +68,4 @@ Phase 2 实测记录见 `tests/TEST_RECORD_20260713_PHASE2_INGRESS.md`。
 
 Phase 3 实测记录见 `tests/TEST_RECORD_20260713_PHASE3_RDMA.md`。
 
-Phase 4 与 Phase 1-4 clean regression 实测记录见 `tests/TEST_RECORD_20260713_PHASE4_E2E.md`。
+Phase 4 单记录基线见 `tests/TEST_RECORD_20260713_PHASE4_E2E.md`。当前实现的运行命令、逐条核验结果及硬件限制见[批量 RXE 验收记录](tests/TEST_RECORD_20261128_BATCH_RXE.md)。

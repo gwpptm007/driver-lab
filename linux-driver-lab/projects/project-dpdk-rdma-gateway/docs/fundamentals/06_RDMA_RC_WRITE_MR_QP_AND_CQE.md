@@ -26,18 +26,18 @@ TCP control plane: 交换连接和远端 MR 元数据
 RDMA data plane: local registered staging/send buffer --RDMA_WRITE--> remote MR
 ```
 
-远端接收端不会因为一次 one-sided WRITE 自动获得 receive CQE，也不会自动执行业务逻辑。当前测试服务端借助 TCP 的 `WRITE_DONE` 做验证同步，这一信号只是测试协议，不应被误解为远端持久化或事务提交确认。
+普通 one-sided WRITE 不会在服务端产生 receive CQE。Phase 3 以 TCP 的 `WRITE_DONE` 唤起单条读回，集成模式则在全批完成后通知服务端按槽读取，每条读回成功才返回应用层确认。
 
 ## 6.3 一次写入的生命周期
 
-worker 对已出队的请求执行如下序列：
+以同批的三个请求为例，worker 按以下顺序处理。
 
-1. 使用 slot payload 编码 40 字节 wire header；
-2. 在已注册的本地发送缓冲区中组织 header + payload；
-3. 验证 payload 长度、远端 offset 和远端 MR 边界；
-4. 以一个带可关联 `wr_id` 的 WR 调用 `ibv_post_send`；
-5. 轮询 CQ，检查 `wc.status`、opcode、byte length（如适用）与 `wr_id`；
-6. 仅在成功 completion 与正确 `(slot_id, generation)` 对应后，释放 slot。
+1. 保留三份描述符，将对应的三个 staging slot 标记为 INFLIGHT。
+2. 在已注册的三个本地发送槽分别编码 40 字节 header 并复制 payload。
+3. 从远端表依序分配三个槽，每个 WRITE 只写入实际记录长度。
+4. 在同一条 RC 发送队列上一次 post 三个相连的 WR，仅最后一个设置 `IBV_SEND_SIGNALED`。
+5. 核对 CQE 的成功状态、WRITE opcode 和批尾的 `wr_id`。
+6. 从三份描述符取回各自的 `(slot_id, generation)`，逐个释放 staging 槽。
 
 `ibv_post_send` 的返回值只说明 WR 是否被本地 provider 接受；真正的异步执行结果在 CQE 中。二者都必须处理。
 
@@ -45,7 +45,7 @@ worker 对已出队的请求执行如下序列：
 
 CQE 至少需要回答三个问题：哪一个 WR 完成、它的 status 是否为成功、这个完成是否仍属于当前 slot generation。出现非成功 status 时，不能照常调用 `complete`，也不能立刻复用发送缓冲区或 staging slot。
 
-当前阶段每次写入采用简单的带 completion 路径，便于逐请求建立归属关系。未来批量发送与 selective signaling 可以减少 CQ 压力，但必须显式保存“某一个 CQE 覆盖哪些未 signaled WR”的边界，且所有被覆盖的 payload 在可证明完成前均不能释放。
+Phase 3 仍逐条等待完成。集成模式一次最多投递 8 个 WRITE，同一时刻只有一批在途。本批最后一个 WRITE 成功，说明同一发送队列中排在它前面的 WRITE 也已经完成。出错或超时时，后端保留整批缓冲到 QP 销毁，避免把未确认的槽提前归还。
 
 ## 6.5 资源销毁的逆序
 

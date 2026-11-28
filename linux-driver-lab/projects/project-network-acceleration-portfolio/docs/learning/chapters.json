@@ -36,23 +36,23 @@
         {
           "title": "把 48 次完成说准确",
           "stage": 4,
-          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/phase4_e2e_test.sh", "anchor": "grep -q 'GATEWAY_E2E_REMOTE_LAST_RECORD_PASS", "symbol": "Phase 4 assertions", "lines": 10},
-          "explain": "脚本分别检查 ingress 分类、worker 完成数、活动 slot 和 server 的最后记录。将这些断言组织成一句有边界的话：在 pcap + RXE 环境中，验证 64 包分类、48 次本地 WRITE 完成及远端最后一条内容匹配。",
+          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/phase4_e2e_test.sh", "anchor": "grep -Fxq 'GATEWAY_E2E_REMOTE_RECORDS_PASS", "symbol": "Phase 4 / remote records", "lines": 10},
+          "explain": "脚本核对入口分类、worker 完成数和活动槽。服务端按固定 PCAP 内容逐个检查 48 条远端记录。批上限改变时，同样的 48 个 WRITE 可以用不同数量的批尾 CQE 确认。",
           "input": "两个进程的日志与测试脚本，不是只读 README 的完成状态。",
-          "output": "结论带上环境、数量、对象与限制；不宣称逐条远端消费，也不宣称硬件吞吐。",
-          "state": "输入 64 = UDP 48 + 非 UDP 16\npayload 字节 48×32 = 1536\nWRITE 字节 48×(40+32) = 3456\n远端内容检查：最后记录 request 48",
+          "output": "对照相同的 64 包输入，报告请求数、批数和读回内容。硬件吞吐与持续消费需要各自的测量。",
+          "state": "输入 64 = UDP 48 + 非 UDP 16\n业务字节 48×32 = 1536\nWRITE 字节 48×(40+32) = 3456\n服务端读回槽 0..47，对应请求 1..48",
           "principles": [{"title": "一条结论至少有三个落点", "text": "设计理由对应源码，验证动作对应脚本，实际结果对应带日期的测试记录。三者缺一，最多只能说明设计或测试意图，不能说当前环境已经复验通过。"}],
-          "warning": "历史记录日期为 2026-07-13，本轮 HTML 与注释检查不是一次新的 Phase 4 运行。",
+          "warning": "2026-07-13 的历史记录只检查最后一条。要引用批量与逐槽检查，使用 2026-11-28 的网关运行记录。",
           "next": "进入第 02 章，从一条简历陈述反向检查证据"
         }
       ],
       "experiment": {
         "note": "本节先做只读核对，不运行数据面。命令从仓库根目录执行。逐条把结论关联到源函数、脚本断言和历史记录，不能只检查标题。",
-        "commands": "rg -n 'slot_id|generation|gateway_ring_enqueue' linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_ingress.c\nrg -n 'REMOTE_LAST_RECORD|completed=48|write_bytes=3456' linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/phase4_e2e_test.sh\nrg -n 'PASS|RXE|pcap' linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20260713_PHASE4_E2E.md",
+        "commands": "rg -n 'slot_id|generation|gateway_ring_enqueue' linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_ingress.c\nrg -n 'completed=48|write_bytes=3456' linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/phase4_e2e_test.sh\nrg -n 'RXE|pcap|48' linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md",
         "expected": "找到三类落点：实际实现、断言条件、历史运行记录。rg 命中只是定位，不是实验 PASS。",
-        "links": [{"title": "网关 HTML 走读", "href": "../../../project-dpdk-rdma-gateway/docs/learning/index.html"}, {"title": "统一数据路径基础", "href": "../fundamentals/01_UNIFIED_DATAPATH_AND_COST_MODEL.md"}, {"title": "作品集演示流程", "href": "../07_PORTFOLIO_DEMO_RUNBOOK.md"}]
+        "links": [{"title": "网关 HTML 走读", "href": "../../../project-dpdk-rdma-gateway/docs/learning/index.html"}, {"title": "批量 RXE 验收记录", "href": "../../../project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md"}, {"title": "统一数据路径基础", "href": "../fundamentals/01_UNIFIED_DATAPATH_AND_COST_MODEL.md"}, {"title": "作品集演示流程", "href": "../07_PORTFOLIO_DEMO_RUNBOOK.md"}]
       },
-      "quiz": [{"question": "DPDK 和 RDMA 为什么不是简单替代关系？", "answer": "前者提供包处理能力与对象模型，后者提供注册内存上的远端操作。当前网关用前者解析入口包，用后者写远端内存。"}, {"question": "怎样用一句话说清当前成果而不夸大？", "answer": "在 pcap/RXE 软件环境验证了分类、线程间交接、48 次本地 WRITE 完成和远端最终记录，真实 RNIC 性能与逐条远端消费仍需补证。"}]
+      "quiz": [{"question": "DPDK 和 RDMA 为什么可以出现在同一条数据路径中？", "answer": "DPDK 提供收包与报文解析，RDMA 把筛选出的业务数据写到对端注册内存。"}, {"question": "48 条写入和 48 个远端槽能说明什么？", "answer": "可以对照本地完成数与每个远端槽的实际内容。持续消费和真实 RNIC 性能还需单独验证。"}]
     },
     {
       "id": "02",
@@ -90,12 +90,12 @@
           "title": "把下一步写成可失败的实验",
           "stage": 5,
           "source": {"file": "linux-driver-lab/projects/project-network-acceleration-portfolio/tests/REVALIDATION_CHECKLIST.md", "anchor": "## 2. 统一环境快照", "symbol": "REVALIDATION_CHECKLIST", "lines": 20},
-          "explain": "下一步不是笼统“继续优化”。先确定一个问题和失败条件，例如停止时是否漏掉最后请求，再设计固定交错。功能缺口补齐后，才进入真实 RNIC、双机、多 NUMA 的性能验证。",
-          "input": "已识别缺口：stop 交错、wire 长度缩窄、远端只验证最后记录、缺少真实硬件数据。",
+          "explain": "先列出已有验证，再确定下一项实验的失败条件。网关已有 stop 固定交错、超宽长度拒绝和远端逐槽核验。物理 RNIC 或多 NUMA 性能仍需记录硬件、负载和测量方法。",
+          "input": "已实现的有界批量单会话、软件设备测试，以及需评估的硬件和持续服务场景。",
           "output": "按正确性优先排实验，规定环境、输入、断言、退出码、日志和未证明事项。",
-          "state": "先补正确性：固定 stop 时序与长度边界\n再补语义：远端逐条记录/消费确认\n最后测性能：同环境多轮对照，附 CPU 与 NUMA 信息",
-          "principles": [{"title": "一个可执行的 stop 测试设计", "text": "让 consumer 恰好在读空后停住；producer 入队最后请求并设置 stop；再放行 consumer。通过条件是请求被处理、ring 为空且 slot 全归还。它比随机循环很多次更能验证已知时间窗口。此测试尚未在本轮实现。"}, {"title": "对照实验只改变一个主要因素", "text": "对比 single 与 batch 时保持设备、CPU 绑定、报文长度、运行时长和采样方法一致，报告多轮分布。RXE 的结果只描述 RXE，不能直接迁移到 RNIC。"}],
-          "warning": "本轮只交付学习与注释改造，没有实施硬件复验或新的故障恢复功能。",
+          "state": "已有功能回归：固定 stop 时序、长度边界、远端逐槽校验\n后续协议：消费确认与槽位复用\n硬件性能：同环境多轮对照并记录 CPU 与 NUMA",
+          "principles": [{"title": "如何固定一次 stop 交错", "text": "make test-worker 在 consumer 首次读空后注入最后一次入队并 stop。复查必须取到末项并归还 slot，避免漏处理只能靠重复运行才能撞见。"}, {"title": "如何做性能对照", "text": "比较单条和批量时，保持设备、CPU 绑定、报文长度、运行时长和采样方法一致，报告多轮分布。"}],
+          "warning": "软件 RXE 功能实验没有给出物理 RNIC 的吞吐与尾延迟数据。",
           "next": "读者复述后再更新 progress.json；浏览页面不会自动标记已掌握"
         }
       ],
@@ -105,7 +105,7 @@
         "expected": "LEARNING_BUILD_PASS 表示页面快照与当前数据/源码一致；LEARNING_VERIFY_PASS 表示链接及固定 PCAP 输入检查通过。它们不修改 progress.json，也不代表个人学习完成。",
         "links": [{"title": "本轮完整检查记录", "href": "../../../tests/TEST_RECORD_20261029_LEARNING.md"}, {"title": "硬件复验清单", "href": "../../tests/REVALIDATION_CHECKLIST.md"}, {"title": "证据等级基础", "href": "../fundamentals/09_EVIDENCE_LEVELS_AND_CLAIM_DISCIPLINE.md"}]
       },
-      "quiz": [{"question": "本轮页面检查通过，能否更新 Phase 4 实验日期？", "answer": "不能。页面检查、源码检查和运行回归是不同验证，历史实验保留原日期。"}, {"question": "如何记录个人进度才不会误导？", "answer": "只有读者明确确认后，才记录当前函数、理解内容、疑问和下一停点；材料生成和访问页面都不自动推进。"}, {"question": "三个下一步哪个优先：美化简历、修正 stop、测 RNIC 带宽？", "answer": "先解决已知正确性缺口并建立可复现测试，再增加性能实验；表述只使用已有证据。"}]
+      "quiz": [{"question": "本轮页面检查通过，能否更新 Phase 4 实验日期？", "answer": "不能。页面检查、源码检查和运行回归是不同验证，历史实验保留原日期。"}, {"question": "如何记录个人进度才不会误导？", "answer": "只有读者明确确认后，才记录当前函数、理解内容、疑问和下一停点；材料生成和访问页面都不自动推进。"}, {"question": "软件收口后怎样选择下一项实验？", "answer": "以实际疑问决定环境。验证远端槽位复用需要消费反馈协议，测量 RNIC 吞吐则需要真实设备和固定负载。"}]
     }
   ]
 }

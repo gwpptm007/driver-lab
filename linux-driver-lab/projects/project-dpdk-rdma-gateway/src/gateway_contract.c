@@ -101,6 +101,8 @@ int gateway_wire_encode(const struct gateway_request *request,
 int gateway_wire_decode(const uint8_t *input, size_t input_size,
                         struct gateway_request *request)
 {
+    uint32_t payload_len;
+
     if (input == NULL || request == NULL ||
         input_size < GATEWAY_WIRE_HEADER_SIZE)
         return -ENOBUFS;
@@ -110,11 +112,16 @@ int gateway_wire_decode(const uint8_t *input, size_t input_size,
         get_be16(input + WIRE_RESERVED) != 0)
         return -EPROTO;
 
+    /* 线上长度占 4 字节，本地只存 2 字节，先检查原值才能发现高位超长 */
+    payload_len = get_be32(input + WIRE_PAYLOAD_LEN);
+    if (payload_len > GATEWAY_MAX_PAYLOAD)
+        return -EMSGSIZE;
+
     memset(request, 0, sizeof(*request));
     request->request_id = get_be64(input + WIRE_REQUEST_ID);
     request->flow_hash = get_be64(input + WIRE_FLOW_HASH);
     request->generation = get_be32(input + WIRE_GENERATION);
-    request->payload_len = (uint16_t)get_be32(input + WIRE_PAYLOAD_LEN);
+    request->payload_len = (uint16_t)payload_len;
     request->ingress_port = get_be16(input + WIRE_INGRESS_PORT);
     request->rx_queue = get_be16(input + WIRE_RX_QUEUE);
     request->opcode = input[WIRE_OPCODE];

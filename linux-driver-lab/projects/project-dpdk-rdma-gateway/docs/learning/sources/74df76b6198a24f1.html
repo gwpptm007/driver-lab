@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_contract.c · 源码</title><link rel="stylesheet" href="../../../../learning-tools/reader.css">
 </head><body class="source-page"><header><a href="../index.html">返回学习页</a>
-<h1>linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_contract.c</h1><p>当前源码快照 · SHA256 631ff3245c6ca69d3912bd0df6e4b932b472ad95dd71cffd7c5fbe88d6b4ddad</p></header>
+<h1>linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_contract.c</h1><p>当前源码快照 · SHA256 0232da0f1e8edfe5155f20521af2ee1bea1b93257c6dff8368615dd1f931f2b3</p></header>
 <main><pre class="source-list"><span class="source-line" id="L1"><a href="#L1">1</a><code>#include &quot;gateway_contract.h&quot;</code></span>
 <span class="source-line" id="L2"><a href="#L2">2</a><code></code></span>
 <span class="source-line" id="L3"><a href="#L3">3</a><code>#include &lt;errno.h&gt;</code></span>
@@ -107,198 +107,205 @@
 <span class="source-line" id="L101"><a href="#L101">101</a><code>int gateway_wire_decode(const uint8_t *input, size_t input_size,</code></span>
 <span class="source-line" id="L102"><a href="#L102">102</a><code>                        struct gateway_request *request)</code></span>
 <span class="source-line" id="L103"><a href="#L103">103</a><code>{</code></span>
-<span class="source-line" id="L104"><a href="#L104">104</a><code>    if (input == NULL || request == NULL ||</code></span>
-<span class="source-line" id="L105"><a href="#L105">105</a><code>        input_size &lt; GATEWAY_WIRE_HEADER_SIZE)</code></span>
-<span class="source-line" id="L106"><a href="#L106">106</a><code>        return -ENOBUFS;</code></span>
-<span class="source-line" id="L107"><a href="#L107">107</a><code>    if (get_be32(input + WIRE_MAGIC) != GATEWAY_WIRE_MAGIC ||</code></span>
-<span class="source-line" id="L108"><a href="#L108">108</a><code>        get_be16(input + WIRE_VERSION) != GATEWAY_WIRE_VERSION ||</code></span>
-<span class="source-line" id="L109"><a href="#L109">109</a><code>        get_be16(input + WIRE_HEADER_LEN) != GATEWAY_WIRE_HEADER_SIZE ||</code></span>
-<span class="source-line" id="L110"><a href="#L110">110</a><code>        get_be16(input + WIRE_RESERVED) != 0)</code></span>
-<span class="source-line" id="L111"><a href="#L111">111</a><code>        return -EPROTO;</code></span>
-<span class="source-line" id="L112"><a href="#L112">112</a><code></code></span>
-<span class="source-line" id="L113"><a href="#L113">113</a><code>    memset(request, 0, sizeof(*request));</code></span>
-<span class="source-line" id="L114"><a href="#L114">114</a><code>    request-&gt;request_id = get_be64(input + WIRE_REQUEST_ID);</code></span>
-<span class="source-line" id="L115"><a href="#L115">115</a><code>    request-&gt;flow_hash = get_be64(input + WIRE_FLOW_HASH);</code></span>
-<span class="source-line" id="L116"><a href="#L116">116</a><code>    request-&gt;generation = get_be32(input + WIRE_GENERATION);</code></span>
-<span class="source-line" id="L117"><a href="#L117">117</a><code>    request-&gt;payload_len = (uint16_t)get_be32(input + WIRE_PAYLOAD_LEN);</code></span>
-<span class="source-line" id="L118"><a href="#L118">118</a><code>    request-&gt;ingress_port = get_be16(input + WIRE_INGRESS_PORT);</code></span>
-<span class="source-line" id="L119"><a href="#L119">119</a><code>    request-&gt;rx_queue = get_be16(input + WIRE_RX_QUEUE);</code></span>
-<span class="source-line" id="L120"><a href="#L120">120</a><code>    request-&gt;opcode = input[WIRE_OPCODE];</code></span>
-<span class="source-line" id="L121"><a href="#L121">121</a><code>    request-&gt;flags = input[WIRE_FLAGS];</code></span>
-<span class="source-line" id="L122"><a href="#L122">122</a><code></code></span>
-<span class="source-line" id="L123"><a href="#L123">123</a><code>    /* slot_id 只在本地 descriptor 中有效，远端解码后由接收端自行分配。 */</code></span>
-<span class="source-line" id="L124"><a href="#L124">124</a><code>    request-&gt;slot_id = 0;</code></span>
-<span class="source-line" id="L125"><a href="#L125">125</a><code>    return gateway_request_validate(request);</code></span>
-<span class="source-line" id="L126"><a href="#L126">126</a><code>}</code></span>
-<span class="source-line" id="L127"><a href="#L127">127</a><code></code></span>
-<span class="source-line" id="L128"><a href="#L128">128</a><code>void gateway_ring_init(struct gateway_request_ring *ring)</code></span>
-<span class="source-line" id="L129"><a href="#L129">129</a><code>{</code></span>
-<span class="source-line" id="L130"><a href="#L130">130</a><code>    memset(ring-&gt;entries, 0, sizeof(ring-&gt;entries));</code></span>
-<span class="source-line" id="L131"><a href="#L131">131</a><code>    atomic_init(&amp;ring-&gt;producer, 0);</code></span>
-<span class="source-line" id="L132"><a href="#L132">132</a><code>    atomic_init(&amp;ring-&gt;consumer, 0);</code></span>
+<span class="source-line" id="L104"><a href="#L104">104</a><code>    uint32_t payload_len;</code></span>
+<span class="source-line" id="L105"><a href="#L105">105</a><code></code></span>
+<span class="source-line" id="L106"><a href="#L106">106</a><code>    if (input == NULL || request == NULL ||</code></span>
+<span class="source-line" id="L107"><a href="#L107">107</a><code>        input_size &lt; GATEWAY_WIRE_HEADER_SIZE)</code></span>
+<span class="source-line" id="L108"><a href="#L108">108</a><code>        return -ENOBUFS;</code></span>
+<span class="source-line" id="L109"><a href="#L109">109</a><code>    if (get_be32(input + WIRE_MAGIC) != GATEWAY_WIRE_MAGIC ||</code></span>
+<span class="source-line" id="L110"><a href="#L110">110</a><code>        get_be16(input + WIRE_VERSION) != GATEWAY_WIRE_VERSION ||</code></span>
+<span class="source-line" id="L111"><a href="#L111">111</a><code>        get_be16(input + WIRE_HEADER_LEN) != GATEWAY_WIRE_HEADER_SIZE ||</code></span>
+<span class="source-line" id="L112"><a href="#L112">112</a><code>        get_be16(input + WIRE_RESERVED) != 0)</code></span>
+<span class="source-line" id="L113"><a href="#L113">113</a><code>        return -EPROTO;</code></span>
+<span class="source-line" id="L114"><a href="#L114">114</a><code></code></span>
+<span class="source-line" id="L115"><a href="#L115">115</a><code>    /* 线上长度占 4 字节，本地只存 2 字节，先检查原值才能发现高位超长 */</code></span>
+<span class="source-line" id="L116"><a href="#L116">116</a><code>    payload_len = get_be32(input + WIRE_PAYLOAD_LEN);</code></span>
+<span class="source-line" id="L117"><a href="#L117">117</a><code>    if (payload_len &gt; GATEWAY_MAX_PAYLOAD)</code></span>
+<span class="source-line" id="L118"><a href="#L118">118</a><code>        return -EMSGSIZE;</code></span>
+<span class="source-line" id="L119"><a href="#L119">119</a><code></code></span>
+<span class="source-line" id="L120"><a href="#L120">120</a><code>    memset(request, 0, sizeof(*request));</code></span>
+<span class="source-line" id="L121"><a href="#L121">121</a><code>    request-&gt;request_id = get_be64(input + WIRE_REQUEST_ID);</code></span>
+<span class="source-line" id="L122"><a href="#L122">122</a><code>    request-&gt;flow_hash = get_be64(input + WIRE_FLOW_HASH);</code></span>
+<span class="source-line" id="L123"><a href="#L123">123</a><code>    request-&gt;generation = get_be32(input + WIRE_GENERATION);</code></span>
+<span class="source-line" id="L124"><a href="#L124">124</a><code>    request-&gt;payload_len = (uint16_t)payload_len;</code></span>
+<span class="source-line" id="L125"><a href="#L125">125</a><code>    request-&gt;ingress_port = get_be16(input + WIRE_INGRESS_PORT);</code></span>
+<span class="source-line" id="L126"><a href="#L126">126</a><code>    request-&gt;rx_queue = get_be16(input + WIRE_RX_QUEUE);</code></span>
+<span class="source-line" id="L127"><a href="#L127">127</a><code>    request-&gt;opcode = input[WIRE_OPCODE];</code></span>
+<span class="source-line" id="L128"><a href="#L128">128</a><code>    request-&gt;flags = input[WIRE_FLAGS];</code></span>
+<span class="source-line" id="L129"><a href="#L129">129</a><code></code></span>
+<span class="source-line" id="L130"><a href="#L130">130</a><code>    /* slot_id 只在本地 descriptor 中有效，远端解码后由接收端自行分配。 */</code></span>
+<span class="source-line" id="L131"><a href="#L131">131</a><code>    request-&gt;slot_id = 0;</code></span>
+<span class="source-line" id="L132"><a href="#L132">132</a><code>    return gateway_request_validate(request);</code></span>
 <span class="source-line" id="L133"><a href="#L133">133</a><code>}</code></span>
 <span class="source-line" id="L134"><a href="#L134">134</a><code></code></span>
-<span class="source-line" id="L135"><a href="#L135">135</a><code>/* 只允许一个 producer，atomic 不会自动解决多人抢同一槽的问题 */</code></span>
-<span class="source-line" id="L136"><a href="#L136">136</a><code>int gateway_ring_enqueue(struct gateway_request_ring *ring,</code></span>
-<span class="source-line" id="L137"><a href="#L137">137</a><code>                         const struct gateway_request *request)</code></span>
-<span class="source-line" id="L138"><a href="#L138">138</a><code>{</code></span>
-<span class="source-line" id="L139"><a href="#L139">139</a><code>    uint32_t producer = atomic_load_explicit(&amp;ring-&gt;producer,</code></span>
-<span class="source-line" id="L140"><a href="#L140">140</a><code>                                             memory_order_relaxed);</code></span>
-<span class="source-line" id="L141"><a href="#L141">141</a><code>    uint32_t consumer = atomic_load_explicit(&amp;ring-&gt;consumer,</code></span>
-<span class="source-line" id="L142"><a href="#L142">142</a><code>                                             memory_order_acquire);</code></span>
-<span class="source-line" id="L143"><a href="#L143">143</a><code></code></span>
-<span class="source-line" id="L144"><a href="#L144">144</a><code>    if (producer - consumer &gt;= GATEWAY_RING_CAPACITY)</code></span>
-<span class="source-line" id="L145"><a href="#L145">145</a><code>        return -ENOSPC;</code></span>
-<span class="source-line" id="L146"><a href="#L146">146</a><code>    ring-&gt;entries[producer % GATEWAY_RING_CAPACITY] = *request;</code></span>
-<span class="source-line" id="L147"><a href="#L147">147</a><code>    /* release 让 worker 能看到此前写好的 descriptor 和 payload */</code></span>
-<span class="source-line" id="L148"><a href="#L148">148</a><code>    atomic_store_explicit(&amp;ring-&gt;producer, producer + 1,</code></span>
-<span class="source-line" id="L149"><a href="#L149">149</a><code>                          memory_order_release);</code></span>
-<span class="source-line" id="L150"><a href="#L150">150</a><code>    return 0;</code></span>
-<span class="source-line" id="L151"><a href="#L151">151</a><code>}</code></span>
-<span class="source-line" id="L152"><a href="#L152">152</a><code></code></span>
-<span class="source-line" id="L153"><a href="#L153">153</a><code>int gateway_ring_dequeue(struct gateway_request_ring *ring,</code></span>
-<span class="source-line" id="L154"><a href="#L154">154</a><code>                         struct gateway_request *request)</code></span>
-<span class="source-line" id="L155"><a href="#L155">155</a><code>{</code></span>
-<span class="source-line" id="L156"><a href="#L156">156</a><code>    uint32_t consumer = atomic_load_explicit(&amp;ring-&gt;consumer,</code></span>
-<span class="source-line" id="L157"><a href="#L157">157</a><code>                                             memory_order_relaxed);</code></span>
-<span class="source-line" id="L158"><a href="#L158">158</a><code>    uint32_t producer = atomic_load_explicit(&amp;ring-&gt;producer,</code></span>
-<span class="source-line" id="L159"><a href="#L159">159</a><code>                                             memory_order_acquire);</code></span>
-<span class="source-line" id="L160"><a href="#L160">160</a><code></code></span>
-<span class="source-line" id="L161"><a href="#L161">161</a><code>    if (consumer == producer)</code></span>
-<span class="source-line" id="L162"><a href="#L162">162</a><code>        return -ENOENT;</code></span>
-<span class="source-line" id="L163"><a href="#L163">163</a><code>    /* 归还的是 ring 位置，staging 还要等 WRITE 完成 */</code></span>
-<span class="source-line" id="L164"><a href="#L164">164</a><code>    *request = ring-&gt;entries[consumer % GATEWAY_RING_CAPACITY];</code></span>
-<span class="source-line" id="L165"><a href="#L165">165</a><code>    atomic_store_explicit(&amp;ring-&gt;consumer, consumer + 1,</code></span>
-<span class="source-line" id="L166"><a href="#L166">166</a><code>                          memory_order_release);</code></span>
-<span class="source-line" id="L167"><a href="#L167">167</a><code>    return 0;</code></span>
-<span class="source-line" id="L168"><a href="#L168">168</a><code>}</code></span>
-<span class="source-line" id="L169"><a href="#L169">169</a><code></code></span>
-<span class="source-line" id="L170"><a href="#L170">170</a><code>void gateway_slot_pool_init(struct gateway_slot_pool *pool)</code></span>
-<span class="source-line" id="L171"><a href="#L171">171</a><code>{</code></span>
-<span class="source-line" id="L172"><a href="#L172">172</a><code>    uint32_t slot_id;</code></span>
-<span class="source-line" id="L173"><a href="#L173">173</a><code></code></span>
-<span class="source-line" id="L174"><a href="#L174">174</a><code>    memset(pool, 0, sizeof(*pool));</code></span>
-<span class="source-line" id="L175"><a href="#L175">175</a><code>    for (slot_id = 0; slot_id &lt; GATEWAY_SLOT_COUNT; ++slot_id)</code></span>
-<span class="source-line" id="L176"><a href="#L176">176</a><code>        atomic_init(&amp;pool-&gt;slots[slot_id].phase, GATEWAY_SLOT_FREE);</code></span>
-<span class="source-line" id="L177"><a href="#L177">177</a><code>}</code></span>
-<span class="source-line" id="L178"><a href="#L178">178</a><code></code></span>
-<span class="source-line" id="L179"><a href="#L179">179</a><code>int gateway_slot_prepare(struct gateway_slot_pool *pool, uint32_t slot_id,</code></span>
-<span class="source-line" id="L180"><a href="#L180">180</a><code>                         uint16_t payload_len, uint32_t *generation)</code></span>
-<span class="source-line" id="L181"><a href="#L181">181</a><code>{</code></span>
-<span class="source-line" id="L182"><a href="#L182">182</a><code>    struct gateway_slot_meta *slot;</code></span>
-<span class="source-line" id="L183"><a href="#L183">183</a><code></code></span>
-<span class="source-line" id="L184"><a href="#L184">184</a><code>    if (slot_id &gt;= GATEWAY_SLOT_COUNT || generation == NULL)</code></span>
-<span class="source-line" id="L185"><a href="#L185">185</a><code>        return -ERANGE;</code></span>
-<span class="source-line" id="L186"><a href="#L186">186</a><code>    if (payload_len == 0 || payload_len &gt; GATEWAY_MAX_PAYLOAD)</code></span>
-<span class="source-line" id="L187"><a href="#L187">187</a><code>        return -EMSGSIZE;</code></span>
-<span class="source-line" id="L188"><a href="#L188">188</a><code>    slot = &amp;pool-&gt;slots[slot_id];</code></span>
-<span class="source-line" id="L189"><a href="#L189">189</a><code>    /* 单 producer 在看到 consumer release 的 FREE 后才重写 slot 元数据。 */</code></span>
-<span class="source-line" id="L190"><a href="#L190">190</a><code>    if (atomic_load_explicit(&amp;slot-&gt;phase, memory_order_acquire) !=</code></span>
-<span class="source-line" id="L191"><a href="#L191">191</a><code>        GATEWAY_SLOT_FREE)</code></span>
-<span class="source-line" id="L192"><a href="#L192">192</a><code>        return -EBUSY;</code></span>
-<span class="source-line" id="L193"><a href="#L193">193</a><code></code></span>
-<span class="source-line" id="L194"><a href="#L194">194</a><code>    slot-&gt;generation++;</code></span>
-<span class="source-line" id="L195"><a href="#L195">195</a><code>    if (slot-&gt;generation == 0)</code></span>
-<span class="source-line" id="L196"><a href="#L196">196</a><code>        slot-&gt;generation = 1;</code></span>
-<span class="source-line" id="L197"><a href="#L197">197</a><code>    slot-&gt;payload_len = payload_len;</code></span>
-<span class="source-line" id="L198"><a href="#L198">198</a><code>    /* READY 只表示占好位置，payload 随后填写并通过 ring 发布 */</code></span>
-<span class="source-line" id="L199"><a href="#L199">199</a><code>    atomic_store_explicit(&amp;slot-&gt;phase, GATEWAY_SLOT_READY,</code></span>
-<span class="source-line" id="L200"><a href="#L200">200</a><code>                          memory_order_release);</code></span>
-<span class="source-line" id="L201"><a href="#L201">201</a><code>    *generation = slot-&gt;generation;</code></span>
-<span class="source-line" id="L202"><a href="#L202">202</a><code>    return 0;</code></span>
-<span class="source-line" id="L203"><a href="#L203">203</a><code>}</code></span>
-<span class="source-line" id="L204"><a href="#L204">204</a><code></code></span>
-<span class="source-line" id="L205"><a href="#L205">205</a><code>int gateway_slot_prepare_next(struct gateway_slot_pool *pool, uint32_t *cursor,</code></span>
-<span class="source-line" id="L206"><a href="#L206">206</a><code>                              uint16_t payload_len, uint32_t *slot_id,</code></span>
-<span class="source-line" id="L207"><a href="#L207">207</a><code>                              uint32_t *generation)</code></span>
-<span class="source-line" id="L208"><a href="#L208">208</a><code>{</code></span>
-<span class="source-line" id="L209"><a href="#L209">209</a><code>    uint32_t offset;</code></span>
-<span class="source-line" id="L210"><a href="#L210">210</a><code></code></span>
-<span class="source-line" id="L211"><a href="#L211">211</a><code>    if (cursor == NULL || slot_id == NULL || generation == NULL)</code></span>
-<span class="source-line" id="L212"><a href="#L212">212</a><code>        return -EINVAL;</code></span>
-<span class="source-line" id="L213"><a href="#L213">213</a><code>    for (offset = 0; offset &lt; GATEWAY_SLOT_COUNT; ++offset) {</code></span>
-<span class="source-line" id="L214"><a href="#L214">214</a><code>        uint32_t candidate = (*cursor + offset) % GATEWAY_SLOT_COUNT;</code></span>
-<span class="source-line" id="L215"><a href="#L215">215</a><code>        int ret = gateway_slot_prepare(pool, candidate, payload_len,</code></span>
-<span class="source-line" id="L216"><a href="#L216">216</a><code>                                       generation);</code></span>
+<span class="source-line" id="L135"><a href="#L135">135</a><code>void gateway_ring_init(struct gateway_request_ring *ring)</code></span>
+<span class="source-line" id="L136"><a href="#L136">136</a><code>{</code></span>
+<span class="source-line" id="L137"><a href="#L137">137</a><code>    memset(ring-&gt;entries, 0, sizeof(ring-&gt;entries));</code></span>
+<span class="source-line" id="L138"><a href="#L138">138</a><code>    atomic_init(&amp;ring-&gt;producer, 0);</code></span>
+<span class="source-line" id="L139"><a href="#L139">139</a><code>    atomic_init(&amp;ring-&gt;consumer, 0);</code></span>
+<span class="source-line" id="L140"><a href="#L140">140</a><code>}</code></span>
+<span class="source-line" id="L141"><a href="#L141">141</a><code></code></span>
+<span class="source-line" id="L142"><a href="#L142">142</a><code>/* 只允许一个 producer，atomic 不会自动解决多人抢同一槽的问题 */</code></span>
+<span class="source-line" id="L143"><a href="#L143">143</a><code>int gateway_ring_enqueue(struct gateway_request_ring *ring,</code></span>
+<span class="source-line" id="L144"><a href="#L144">144</a><code>                         const struct gateway_request *request)</code></span>
+<span class="source-line" id="L145"><a href="#L145">145</a><code>{</code></span>
+<span class="source-line" id="L146"><a href="#L146">146</a><code>    uint32_t producer = atomic_load_explicit(&amp;ring-&gt;producer,</code></span>
+<span class="source-line" id="L147"><a href="#L147">147</a><code>                                             memory_order_relaxed);</code></span>
+<span class="source-line" id="L148"><a href="#L148">148</a><code>    uint32_t consumer = atomic_load_explicit(&amp;ring-&gt;consumer,</code></span>
+<span class="source-line" id="L149"><a href="#L149">149</a><code>                                             memory_order_acquire);</code></span>
+<span class="source-line" id="L150"><a href="#L150">150</a><code></code></span>
+<span class="source-line" id="L151"><a href="#L151">151</a><code>    if (producer - consumer &gt;= GATEWAY_RING_CAPACITY)</code></span>
+<span class="source-line" id="L152"><a href="#L152">152</a><code>        return -ENOSPC;</code></span>
+<span class="source-line" id="L153"><a href="#L153">153</a><code>    ring-&gt;entries[producer % GATEWAY_RING_CAPACITY] = *request;</code></span>
+<span class="source-line" id="L154"><a href="#L154">154</a><code>    /* release 让 worker 能看到此前写好的 descriptor 和 payload */</code></span>
+<span class="source-line" id="L155"><a href="#L155">155</a><code>    atomic_store_explicit(&amp;ring-&gt;producer, producer + 1,</code></span>
+<span class="source-line" id="L156"><a href="#L156">156</a><code>                          memory_order_release);</code></span>
+<span class="source-line" id="L157"><a href="#L157">157</a><code>    return 0;</code></span>
+<span class="source-line" id="L158"><a href="#L158">158</a><code>}</code></span>
+<span class="source-line" id="L159"><a href="#L159">159</a><code></code></span>
+<span class="source-line" id="L160"><a href="#L160">160</a><code>int gateway_ring_dequeue(struct gateway_request_ring *ring,</code></span>
+<span class="source-line" id="L161"><a href="#L161">161</a><code>                         struct gateway_request *request)</code></span>
+<span class="source-line" id="L162"><a href="#L162">162</a><code>{</code></span>
+<span class="source-line" id="L163"><a href="#L163">163</a><code>    uint32_t consumer = atomic_load_explicit(&amp;ring-&gt;consumer,</code></span>
+<span class="source-line" id="L164"><a href="#L164">164</a><code>                                             memory_order_relaxed);</code></span>
+<span class="source-line" id="L165"><a href="#L165">165</a><code>    uint32_t producer = atomic_load_explicit(&amp;ring-&gt;producer,</code></span>
+<span class="source-line" id="L166"><a href="#L166">166</a><code>                                             memory_order_acquire);</code></span>
+<span class="source-line" id="L167"><a href="#L167">167</a><code></code></span>
+<span class="source-line" id="L168"><a href="#L168">168</a><code>    if (consumer == producer)</code></span>
+<span class="source-line" id="L169"><a href="#L169">169</a><code>        return -ENOENT;</code></span>
+<span class="source-line" id="L170"><a href="#L170">170</a><code>    /* 归还的是 ring 位置，staging 还要等 WRITE 完成 */</code></span>
+<span class="source-line" id="L171"><a href="#L171">171</a><code>    *request = ring-&gt;entries[consumer % GATEWAY_RING_CAPACITY];</code></span>
+<span class="source-line" id="L172"><a href="#L172">172</a><code>    atomic_store_explicit(&amp;ring-&gt;consumer, consumer + 1,</code></span>
+<span class="source-line" id="L173"><a href="#L173">173</a><code>                          memory_order_release);</code></span>
+<span class="source-line" id="L174"><a href="#L174">174</a><code>    return 0;</code></span>
+<span class="source-line" id="L175"><a href="#L175">175</a><code>}</code></span>
+<span class="source-line" id="L176"><a href="#L176">176</a><code></code></span>
+<span class="source-line" id="L177"><a href="#L177">177</a><code>void gateway_slot_pool_init(struct gateway_slot_pool *pool)</code></span>
+<span class="source-line" id="L178"><a href="#L178">178</a><code>{</code></span>
+<span class="source-line" id="L179"><a href="#L179">179</a><code>    uint32_t slot_id;</code></span>
+<span class="source-line" id="L180"><a href="#L180">180</a><code></code></span>
+<span class="source-line" id="L181"><a href="#L181">181</a><code>    memset(pool, 0, sizeof(*pool));</code></span>
+<span class="source-line" id="L182"><a href="#L182">182</a><code>    for (slot_id = 0; slot_id &lt; GATEWAY_SLOT_COUNT; ++slot_id)</code></span>
+<span class="source-line" id="L183"><a href="#L183">183</a><code>        atomic_init(&amp;pool-&gt;slots[slot_id].phase, GATEWAY_SLOT_FREE);</code></span>
+<span class="source-line" id="L184"><a href="#L184">184</a><code>}</code></span>
+<span class="source-line" id="L185"><a href="#L185">185</a><code></code></span>
+<span class="source-line" id="L186"><a href="#L186">186</a><code>int gateway_slot_prepare(struct gateway_slot_pool *pool, uint32_t slot_id,</code></span>
+<span class="source-line" id="L187"><a href="#L187">187</a><code>                         uint16_t payload_len, uint32_t *generation)</code></span>
+<span class="source-line" id="L188"><a href="#L188">188</a><code>{</code></span>
+<span class="source-line" id="L189"><a href="#L189">189</a><code>    struct gateway_slot_meta *slot;</code></span>
+<span class="source-line" id="L190"><a href="#L190">190</a><code></code></span>
+<span class="source-line" id="L191"><a href="#L191">191</a><code>    if (slot_id &gt;= GATEWAY_SLOT_COUNT || generation == NULL)</code></span>
+<span class="source-line" id="L192"><a href="#L192">192</a><code>        return -ERANGE;</code></span>
+<span class="source-line" id="L193"><a href="#L193">193</a><code>    if (payload_len == 0 || payload_len &gt; GATEWAY_MAX_PAYLOAD)</code></span>
+<span class="source-line" id="L194"><a href="#L194">194</a><code>        return -EMSGSIZE;</code></span>
+<span class="source-line" id="L195"><a href="#L195">195</a><code>    slot = &amp;pool-&gt;slots[slot_id];</code></span>
+<span class="source-line" id="L196"><a href="#L196">196</a><code>    /* 单 producer 在看到 consumer release 的 FREE 后才重写 slot 元数据。 */</code></span>
+<span class="source-line" id="L197"><a href="#L197">197</a><code>    if (atomic_load_explicit(&amp;slot-&gt;phase, memory_order_acquire) !=</code></span>
+<span class="source-line" id="L198"><a href="#L198">198</a><code>        GATEWAY_SLOT_FREE)</code></span>
+<span class="source-line" id="L199"><a href="#L199">199</a><code>        return -EBUSY;</code></span>
+<span class="source-line" id="L200"><a href="#L200">200</a><code></code></span>
+<span class="source-line" id="L201"><a href="#L201">201</a><code>    slot-&gt;generation++;</code></span>
+<span class="source-line" id="L202"><a href="#L202">202</a><code>    if (slot-&gt;generation == 0)</code></span>
+<span class="source-line" id="L203"><a href="#L203">203</a><code>        slot-&gt;generation = 1;</code></span>
+<span class="source-line" id="L204"><a href="#L204">204</a><code>    slot-&gt;payload_len = payload_len;</code></span>
+<span class="source-line" id="L205"><a href="#L205">205</a><code>    /* READY 只表示占好位置，payload 随后填写并通过 ring 发布 */</code></span>
+<span class="source-line" id="L206"><a href="#L206">206</a><code>    atomic_store_explicit(&amp;slot-&gt;phase, GATEWAY_SLOT_READY,</code></span>
+<span class="source-line" id="L207"><a href="#L207">207</a><code>                          memory_order_release);</code></span>
+<span class="source-line" id="L208"><a href="#L208">208</a><code>    *generation = slot-&gt;generation;</code></span>
+<span class="source-line" id="L209"><a href="#L209">209</a><code>    return 0;</code></span>
+<span class="source-line" id="L210"><a href="#L210">210</a><code>}</code></span>
+<span class="source-line" id="L211"><a href="#L211">211</a><code></code></span>
+<span class="source-line" id="L212"><a href="#L212">212</a><code>int gateway_slot_prepare_next(struct gateway_slot_pool *pool, uint32_t *cursor,</code></span>
+<span class="source-line" id="L213"><a href="#L213">213</a><code>                              uint16_t payload_len, uint32_t *slot_id,</code></span>
+<span class="source-line" id="L214"><a href="#L214">214</a><code>                              uint32_t *generation)</code></span>
+<span class="source-line" id="L215"><a href="#L215">215</a><code>{</code></span>
+<span class="source-line" id="L216"><a href="#L216">216</a><code>    uint32_t offset;</code></span>
 <span class="source-line" id="L217"><a href="#L217">217</a><code></code></span>
-<span class="source-line" id="L218"><a href="#L218">218</a><code>        if (ret == 0) {</code></span>
-<span class="source-line" id="L219"><a href="#L219">219</a><code>            *slot_id = candidate;</code></span>
-<span class="source-line" id="L220"><a href="#L220">220</a><code>            *cursor = (candidate + 1) % GATEWAY_SLOT_COUNT;</code></span>
-<span class="source-line" id="L221"><a href="#L221">221</a><code>            return 0;</code></span>
-<span class="source-line" id="L222"><a href="#L222">222</a><code>        }</code></span>
-<span class="source-line" id="L223"><a href="#L223">223</a><code>        if (ret != -EBUSY)</code></span>
-<span class="source-line" id="L224"><a href="#L224">224</a><code>            return ret;</code></span>
-<span class="source-line" id="L225"><a href="#L225">225</a><code>    }</code></span>
-<span class="source-line" id="L226"><a href="#L226">226</a><code>    return -ENOSPC;</code></span>
-<span class="source-line" id="L227"><a href="#L227">227</a><code>}</code></span>
-<span class="source-line" id="L228"><a href="#L228">228</a><code></code></span>
-<span class="source-line" id="L229"><a href="#L229">229</a><code>/* 只能取消尚未入队的请求，不能撤回 worker 已经可能取走的任务 */</code></span>
-<span class="source-line" id="L230"><a href="#L230">230</a><code>int gateway_slot_cancel_ready(struct gateway_slot_pool *pool, uint32_t slot_id,</code></span>
-<span class="source-line" id="L231"><a href="#L231">231</a><code>                              uint32_t generation)</code></span>
-<span class="source-line" id="L232"><a href="#L232">232</a><code>{</code></span>
-<span class="source-line" id="L233"><a href="#L233">233</a><code>    struct gateway_slot_meta *slot;</code></span>
-<span class="source-line" id="L234"><a href="#L234">234</a><code></code></span>
-<span class="source-line" id="L235"><a href="#L235">235</a><code>    if (slot_id &gt;= GATEWAY_SLOT_COUNT)</code></span>
-<span class="source-line" id="L236"><a href="#L236">236</a><code>        return -ERANGE;</code></span>
-<span class="source-line" id="L237"><a href="#L237">237</a><code>    slot = &amp;pool-&gt;slots[slot_id];</code></span>
-<span class="source-line" id="L238"><a href="#L238">238</a><code>    if (atomic_load_explicit(&amp;slot-&gt;phase, memory_order_acquire) !=</code></span>
-<span class="source-line" id="L239"><a href="#L239">239</a><code>            GATEWAY_SLOT_READY ||</code></span>
-<span class="source-line" id="L240"><a href="#L240">240</a><code>        slot-&gt;generation != generation)</code></span>
-<span class="source-line" id="L241"><a href="#L241">241</a><code>        return -ESTALE;</code></span>
-<span class="source-line" id="L242"><a href="#L242">242</a><code>    slot-&gt;payload_len = 0;</code></span>
-<span class="source-line" id="L243"><a href="#L243">243</a><code>    atomic_store_explicit(&amp;slot-&gt;phase, GATEWAY_SLOT_FREE,</code></span>
-<span class="source-line" id="L244"><a href="#L244">244</a><code>                          memory_order_release);</code></span>
-<span class="source-line" id="L245"><a href="#L245">245</a><code>    return 0;</code></span>
-<span class="source-line" id="L246"><a href="#L246">246</a><code>}</code></span>
-<span class="source-line" id="L247"><a href="#L247">247</a><code></code></span>
-<span class="source-line" id="L248"><a href="#L248">248</a><code>int gateway_slot_mark_inflight(struct gateway_slot_pool *pool,</code></span>
-<span class="source-line" id="L249"><a href="#L249">249</a><code>                               uint32_t slot_id, uint32_t generation)</code></span>
-<span class="source-line" id="L250"><a href="#L250">250</a><code>{</code></span>
-<span class="source-line" id="L251"><a href="#L251">251</a><code>    struct gateway_slot_meta *slot;</code></span>
-<span class="source-line" id="L252"><a href="#L252">252</a><code></code></span>
-<span class="source-line" id="L253"><a href="#L253">253</a><code>    if (slot_id &gt;= GATEWAY_SLOT_COUNT)</code></span>
-<span class="source-line" id="L254"><a href="#L254">254</a><code>        return -ERANGE;</code></span>
-<span class="source-line" id="L255"><a href="#L255">255</a><code>    slot = &amp;pool-&gt;slots[slot_id];</code></span>
-<span class="source-line" id="L256"><a href="#L256">256</a><code>    if (atomic_load_explicit(&amp;slot-&gt;phase, memory_order_acquire) !=</code></span>
-<span class="source-line" id="L257"><a href="#L257">257</a><code>            GATEWAY_SLOT_READY ||</code></span>
-<span class="source-line" id="L258"><a href="#L258">258</a><code>        slot-&gt;generation != generation)</code></span>
-<span class="source-line" id="L259"><a href="#L259">259</a><code>        return -ESTALE;</code></span>
-<span class="source-line" id="L260"><a href="#L260">260</a><code>    atomic_store_explicit(&amp;slot-&gt;phase, GATEWAY_SLOT_INFLIGHT,</code></span>
-<span class="source-line" id="L261"><a href="#L261">261</a><code>                          memory_order_release);</code></span>
-<span class="source-line" id="L262"><a href="#L262">262</a><code>    return 0;</code></span>
-<span class="source-line" id="L263"><a href="#L263">263</a><code>}</code></span>
-<span class="source-line" id="L264"><a href="#L264">264</a><code></code></span>
-<span class="source-line" id="L265"><a href="#L265">265</a><code>int gateway_slot_complete(struct gateway_slot_pool *pool, uint32_t slot_id,</code></span>
-<span class="source-line" id="L266"><a href="#L266">266</a><code>                          uint32_t generation)</code></span>
-<span class="source-line" id="L267"><a href="#L267">267</a><code>{</code></span>
-<span class="source-line" id="L268"><a href="#L268">268</a><code>    struct gateway_slot_meta *slot;</code></span>
-<span class="source-line" id="L269"><a href="#L269">269</a><code></code></span>
-<span class="source-line" id="L270"><a href="#L270">270</a><code>    if (slot_id &gt;= GATEWAY_SLOT_COUNT)</code></span>
-<span class="source-line" id="L271"><a href="#L271">271</a><code>        return -ERANGE;</code></span>
-<span class="source-line" id="L272"><a href="#L272">272</a><code>    slot = &amp;pool-&gt;slots[slot_id];</code></span>
-<span class="source-line" id="L273"><a href="#L273">273</a><code>    if (atomic_load_explicit(&amp;slot-&gt;phase, memory_order_acquire) !=</code></span>
-<span class="source-line" id="L274"><a href="#L274">274</a><code>            GATEWAY_SLOT_INFLIGHT ||</code></span>
-<span class="source-line" id="L275"><a href="#L275">275</a><code>        slot-&gt;generation != generation)</code></span>
-<span class="source-line" id="L276"><a href="#L276">276</a><code>        return -ESTALE;</code></span>
-<span class="source-line" id="L277"><a href="#L277">277</a><code></code></span>
-<span class="source-line" id="L278"><a href="#L278">278</a><code>    /* 调用者先确认 WRITE 完成；这里只检查本轮身份，再归还 slot */</code></span>
-<span class="source-line" id="L279"><a href="#L279">279</a><code>    slot-&gt;payload_len = 0;</code></span>
-<span class="source-line" id="L280"><a href="#L280">280</a><code>    atomic_store_explicit(&amp;slot-&gt;phase, GATEWAY_SLOT_FREE,</code></span>
-<span class="source-line" id="L281"><a href="#L281">281</a><code>                          memory_order_release);</code></span>
-<span class="source-line" id="L282"><a href="#L282">282</a><code>    return 0;</code></span>
-<span class="source-line" id="L283"><a href="#L283">283</a><code>}</code></span>
+<span class="source-line" id="L218"><a href="#L218">218</a><code>    if (cursor == NULL || slot_id == NULL || generation == NULL)</code></span>
+<span class="source-line" id="L219"><a href="#L219">219</a><code>        return -EINVAL;</code></span>
+<span class="source-line" id="L220"><a href="#L220">220</a><code>    for (offset = 0; offset &lt; GATEWAY_SLOT_COUNT; ++offset) {</code></span>
+<span class="source-line" id="L221"><a href="#L221">221</a><code>        uint32_t candidate = (*cursor + offset) % GATEWAY_SLOT_COUNT;</code></span>
+<span class="source-line" id="L222"><a href="#L222">222</a><code>        int ret = gateway_slot_prepare(pool, candidate, payload_len,</code></span>
+<span class="source-line" id="L223"><a href="#L223">223</a><code>                                       generation);</code></span>
+<span class="source-line" id="L224"><a href="#L224">224</a><code></code></span>
+<span class="source-line" id="L225"><a href="#L225">225</a><code>        if (ret == 0) {</code></span>
+<span class="source-line" id="L226"><a href="#L226">226</a><code>            *slot_id = candidate;</code></span>
+<span class="source-line" id="L227"><a href="#L227">227</a><code>            *cursor = (candidate + 1) % GATEWAY_SLOT_COUNT;</code></span>
+<span class="source-line" id="L228"><a href="#L228">228</a><code>            return 0;</code></span>
+<span class="source-line" id="L229"><a href="#L229">229</a><code>        }</code></span>
+<span class="source-line" id="L230"><a href="#L230">230</a><code>        if (ret != -EBUSY)</code></span>
+<span class="source-line" id="L231"><a href="#L231">231</a><code>            return ret;</code></span>
+<span class="source-line" id="L232"><a href="#L232">232</a><code>    }</code></span>
+<span class="source-line" id="L233"><a href="#L233">233</a><code>    return -ENOSPC;</code></span>
+<span class="source-line" id="L234"><a href="#L234">234</a><code>}</code></span>
+<span class="source-line" id="L235"><a href="#L235">235</a><code></code></span>
+<span class="source-line" id="L236"><a href="#L236">236</a><code>/* 只能取消尚未入队的请求，不能撤回 worker 已经可能取走的任务 */</code></span>
+<span class="source-line" id="L237"><a href="#L237">237</a><code>int gateway_slot_cancel_ready(struct gateway_slot_pool *pool, uint32_t slot_id,</code></span>
+<span class="source-line" id="L238"><a href="#L238">238</a><code>                              uint32_t generation)</code></span>
+<span class="source-line" id="L239"><a href="#L239">239</a><code>{</code></span>
+<span class="source-line" id="L240"><a href="#L240">240</a><code>    struct gateway_slot_meta *slot;</code></span>
+<span class="source-line" id="L241"><a href="#L241">241</a><code></code></span>
+<span class="source-line" id="L242"><a href="#L242">242</a><code>    if (slot_id &gt;= GATEWAY_SLOT_COUNT)</code></span>
+<span class="source-line" id="L243"><a href="#L243">243</a><code>        return -ERANGE;</code></span>
+<span class="source-line" id="L244"><a href="#L244">244</a><code>    slot = &amp;pool-&gt;slots[slot_id];</code></span>
+<span class="source-line" id="L245"><a href="#L245">245</a><code>    if (atomic_load_explicit(&amp;slot-&gt;phase, memory_order_acquire) !=</code></span>
+<span class="source-line" id="L246"><a href="#L246">246</a><code>            GATEWAY_SLOT_READY ||</code></span>
+<span class="source-line" id="L247"><a href="#L247">247</a><code>        slot-&gt;generation != generation)</code></span>
+<span class="source-line" id="L248"><a href="#L248">248</a><code>        return -ESTALE;</code></span>
+<span class="source-line" id="L249"><a href="#L249">249</a><code>    slot-&gt;payload_len = 0;</code></span>
+<span class="source-line" id="L250"><a href="#L250">250</a><code>    atomic_store_explicit(&amp;slot-&gt;phase, GATEWAY_SLOT_FREE,</code></span>
+<span class="source-line" id="L251"><a href="#L251">251</a><code>                          memory_order_release);</code></span>
+<span class="source-line" id="L252"><a href="#L252">252</a><code>    return 0;</code></span>
+<span class="source-line" id="L253"><a href="#L253">253</a><code>}</code></span>
+<span class="source-line" id="L254"><a href="#L254">254</a><code></code></span>
+<span class="source-line" id="L255"><a href="#L255">255</a><code>int gateway_slot_mark_inflight(struct gateway_slot_pool *pool,</code></span>
+<span class="source-line" id="L256"><a href="#L256">256</a><code>                               uint32_t slot_id, uint32_t generation)</code></span>
+<span class="source-line" id="L257"><a href="#L257">257</a><code>{</code></span>
+<span class="source-line" id="L258"><a href="#L258">258</a><code>    struct gateway_slot_meta *slot;</code></span>
+<span class="source-line" id="L259"><a href="#L259">259</a><code></code></span>
+<span class="source-line" id="L260"><a href="#L260">260</a><code>    if (slot_id &gt;= GATEWAY_SLOT_COUNT)</code></span>
+<span class="source-line" id="L261"><a href="#L261">261</a><code>        return -ERANGE;</code></span>
+<span class="source-line" id="L262"><a href="#L262">262</a><code>    slot = &amp;pool-&gt;slots[slot_id];</code></span>
+<span class="source-line" id="L263"><a href="#L263">263</a><code>    if (atomic_load_explicit(&amp;slot-&gt;phase, memory_order_acquire) !=</code></span>
+<span class="source-line" id="L264"><a href="#L264">264</a><code>            GATEWAY_SLOT_READY ||</code></span>
+<span class="source-line" id="L265"><a href="#L265">265</a><code>        slot-&gt;generation != generation)</code></span>
+<span class="source-line" id="L266"><a href="#L266">266</a><code>        return -ESTALE;</code></span>
+<span class="source-line" id="L267"><a href="#L267">267</a><code>    atomic_store_explicit(&amp;slot-&gt;phase, GATEWAY_SLOT_INFLIGHT,</code></span>
+<span class="source-line" id="L268"><a href="#L268">268</a><code>                          memory_order_release);</code></span>
+<span class="source-line" id="L269"><a href="#L269">269</a><code>    return 0;</code></span>
+<span class="source-line" id="L270"><a href="#L270">270</a><code>}</code></span>
+<span class="source-line" id="L271"><a href="#L271">271</a><code></code></span>
+<span class="source-line" id="L272"><a href="#L272">272</a><code>int gateway_slot_complete(struct gateway_slot_pool *pool, uint32_t slot_id,</code></span>
+<span class="source-line" id="L273"><a href="#L273">273</a><code>                          uint32_t generation)</code></span>
+<span class="source-line" id="L274"><a href="#L274">274</a><code>{</code></span>
+<span class="source-line" id="L275"><a href="#L275">275</a><code>    struct gateway_slot_meta *slot;</code></span>
+<span class="source-line" id="L276"><a href="#L276">276</a><code></code></span>
+<span class="source-line" id="L277"><a href="#L277">277</a><code>    if (slot_id &gt;= GATEWAY_SLOT_COUNT)</code></span>
+<span class="source-line" id="L278"><a href="#L278">278</a><code>        return -ERANGE;</code></span>
+<span class="source-line" id="L279"><a href="#L279">279</a><code>    slot = &amp;pool-&gt;slots[slot_id];</code></span>
+<span class="source-line" id="L280"><a href="#L280">280</a><code>    if (atomic_load_explicit(&amp;slot-&gt;phase, memory_order_acquire) !=</code></span>
+<span class="source-line" id="L281"><a href="#L281">281</a><code>            GATEWAY_SLOT_INFLIGHT ||</code></span>
+<span class="source-line" id="L282"><a href="#L282">282</a><code>        slot-&gt;generation != generation)</code></span>
+<span class="source-line" id="L283"><a href="#L283">283</a><code>        return -ESTALE;</code></span>
 <span class="source-line" id="L284"><a href="#L284">284</a><code></code></span>
-<span class="source-line" id="L285"><a href="#L285">285</a><code>/* 运行时只是逐槽采样，最终检查要等 worker 退出 */</code></span>
-<span class="source-line" id="L286"><a href="#L286">286</a><code>uint32_t gateway_slot_count_phase(const struct gateway_slot_pool *pool,</code></span>
-<span class="source-line" id="L287"><a href="#L287">287</a><code>                                  enum gateway_slot_phase phase)</code></span>
-<span class="source-line" id="L288"><a href="#L288">288</a><code>{</code></span>
-<span class="source-line" id="L289"><a href="#L289">289</a><code>    uint32_t count = 0;</code></span>
-<span class="source-line" id="L290"><a href="#L290">290</a><code>    uint32_t slot_id;</code></span>
+<span class="source-line" id="L285"><a href="#L285">285</a><code>    /* 调用者先确认 WRITE 完成；这里只检查本轮身份，再归还 slot */</code></span>
+<span class="source-line" id="L286"><a href="#L286">286</a><code>    slot-&gt;payload_len = 0;</code></span>
+<span class="source-line" id="L287"><a href="#L287">287</a><code>    atomic_store_explicit(&amp;slot-&gt;phase, GATEWAY_SLOT_FREE,</code></span>
+<span class="source-line" id="L288"><a href="#L288">288</a><code>                          memory_order_release);</code></span>
+<span class="source-line" id="L289"><a href="#L289">289</a><code>    return 0;</code></span>
+<span class="source-line" id="L290"><a href="#L290">290</a><code>}</code></span>
 <span class="source-line" id="L291"><a href="#L291">291</a><code></code></span>
-<span class="source-line" id="L292"><a href="#L292">292</a><code>    for (slot_id = 0; slot_id &lt; GATEWAY_SLOT_COUNT; ++slot_id) {</code></span>
-<span class="source-line" id="L293"><a href="#L293">293</a><code>        if (atomic_load_explicit(&amp;pool-&gt;slots[slot_id].phase,</code></span>
-<span class="source-line" id="L294"><a href="#L294">294</a><code>                                 memory_order_acquire) == phase)</code></span>
-<span class="source-line" id="L295"><a href="#L295">295</a><code>            count++;</code></span>
-<span class="source-line" id="L296"><a href="#L296">296</a><code>    }</code></span>
-<span class="source-line" id="L297"><a href="#L297">297</a><code>    return count;</code></span>
-<span class="source-line" id="L298"><a href="#L298">298</a><code>}</code></span></pre></main></body></html>
+<span class="source-line" id="L292"><a href="#L292">292</a><code>/* 运行时只是逐槽采样，最终检查要等 worker 退出 */</code></span>
+<span class="source-line" id="L293"><a href="#L293">293</a><code>uint32_t gateway_slot_count_phase(const struct gateway_slot_pool *pool,</code></span>
+<span class="source-line" id="L294"><a href="#L294">294</a><code>                                  enum gateway_slot_phase phase)</code></span>
+<span class="source-line" id="L295"><a href="#L295">295</a><code>{</code></span>
+<span class="source-line" id="L296"><a href="#L296">296</a><code>    uint32_t count = 0;</code></span>
+<span class="source-line" id="L297"><a href="#L297">297</a><code>    uint32_t slot_id;</code></span>
+<span class="source-line" id="L298"><a href="#L298">298</a><code></code></span>
+<span class="source-line" id="L299"><a href="#L299">299</a><code>    for (slot_id = 0; slot_id &lt; GATEWAY_SLOT_COUNT; ++slot_id) {</code></span>
+<span class="source-line" id="L300"><a href="#L300">300</a><code>        if (atomic_load_explicit(&amp;pool-&gt;slots[slot_id].phase,</code></span>
+<span class="source-line" id="L301"><a href="#L301">301</a><code>                                 memory_order_acquire) == phase)</code></span>
+<span class="source-line" id="L302"><a href="#L302">302</a><code>            count++;</code></span>
+<span class="source-line" id="L303"><a href="#L303">303</a><code>    }</code></span>
+<span class="source-line" id="L304"><a href="#L304">304</a><code>    return count;</code></span>
+<span class="source-line" id="L305"><a href="#L305">305</a><code>}</code></span></pre></main></body></html>

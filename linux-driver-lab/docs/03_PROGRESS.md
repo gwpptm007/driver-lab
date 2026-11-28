@@ -21,7 +21,7 @@
 | track-dpdk-advanced | 7 phases | 当前环境已收口 | flow pipeline Phase 1-3/5/6 到 `DPDK_FLOW_PIPELINE_CURRENT_ENV_COMPLETE`，Phase 4 保留硬件边界 |
 | track-rdma-core | Phase 1~11 | RDMA core + 工程化 + perf tuning + one-sided KV 已收敛到当前环境边界 | Phase 1~8 PASS，RC client/server PASS，performance tuning 到 `PASS_NUMACTL_NODE0_BINDING`，one-sided KV 为 `ONE_SIDED_KV_CURRENT_ENV_COMPLETE` |
 | projects/project-network-acceleration-portfolio | portfolio v1 | 已收口 | `PORTFOLIO_V1_READY`，证据索引、面试材料与真实硬件复验清单已建立 |
-| projects/project-dpdk-rdma-gateway | Phase 4 baseline | 当前环境已收口 | DPDK producer、SPSC ring、RDMA worker、RXE WRITE/CQE 端到端 PASS |
+| projects/project-dpdk-rdma-gateway | Phase 4 与 Phase 5 软件批处理 | pcap + RXE | 有界链式 WRITE、批尾 CQE、远端逐条比对和停机排空，见[验收记录](../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md) |
 | track-block-io | P2 支线 | PARKED_PLANNED | block layer / storage I/O 规划保留 |
 
 ## 当前推荐入口
@@ -69,7 +69,7 @@ RDMA 主线已经从“对象模型学习”推进到“工程化小系统 + 性
 
 优先级建议：
 
-1. 在真实 NIC/RNIC 环境补 `project-dpdk-rdma-gateway` batch WR、selective signaling、RSS/NUMA 性能证据。
+1. 在真实 NIC/RNIC 上测量 Gateway 单发与批量 WRITE 的吞吐和尾延迟，记录 RSS、NUMA 与队列压力。
 2. 有双 client、多 QP、双机或真实 RNIC 环境后，再扩展 one-sided KV 并发与硬件性能证据。
 3. 按 `projects/project-network-acceleration-portfolio` 的复验清单补硬件证据。
 4. `track-block-io` 保留为 P2 支线，后续与端到端网存路径观测结合。

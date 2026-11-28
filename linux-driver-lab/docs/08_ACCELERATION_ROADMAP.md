@@ -29,13 +29,13 @@ network data plane v1
 | 5 | `projects/project-network-acceleration-portfolio` | `PORTFOLIO_V1_READY` | DPDK/RDMA/eBPF/tc/SmartNIC 横向整合、证据索引与复验清单 |
 | 6 | `track-rdma-core/project-rdma-one-sided-kv` | `ONE_SIDED_KV_CURRENT_ENV_COMPLETE` | batch、atomic/CAS、动态目录、rkey 轮换 |
 | 7 | `track-dpdk-advanced/project-dpdk-flow-pipeline` | `DPDK_FLOW_PIPELINE_CURRENT_ENV_COMPLETE` | `rte_hash`、规则生命周期、双 worker、调优矩阵、错误边界 |
-| 8 | `projects/project-dpdk-rdma-gateway` | `DPDK_RDMA_GATEWAY_CURRENT_ENV_COMPLETE` | DPDK producer、SPSC ring、RDMA worker、RXE WRITE/CQE 端到端路径 |
+| 8 | `projects/project-dpdk-rdma-gateway` | `DPDK_RDMA_GATEWAY_CURRENT_ENV_COMPLETE` | pcap 到 RXE 的批量 WRITE、批尾 CQE 和远端逐条回执，见[软件验收记录](../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md) |
 
 ## 当前立即执行项
 
 当前主线按以下顺序推进：
 
-1. gateway 基线已收口；在真实 NIC/RNIC 环境补 batch WR、selective signaling、RSS/NUMA 性能矩阵。
+1. 在真实 NIC/RNIC 环境对照单发与批量 WRITE，补齐吞吐、尾延迟与 RSS/NUMA 性能矩阵。
 2. flow pipeline Phase 4 保持硬件分支：在支持多队列/RSS 的真实 PMD 上补 RETA 和 `rte_flow` hardware rule。
 3. 环境补验分支：拿到 `192.168.65.134` 可登录账号、真实 NIC 或多 NUMA 节点后，按 portfolio 的清单补硬件证据。
 

@@ -76,6 +76,42 @@ static int test_wire_contract(void)
     return 0;
 }
 
+static int test_wire_payload_length(void)
+{
+    static const struct {
+        uint32_t wire_len;
+        int expected_ret;
+    } cases[] = {
+        { 0, -EMSGSIZE },
+        { 1, 0 },
+        { GATEWAY_MAX_PAYLOAD, 0 },
+        { GATEWAY_MAX_PAYLOAD + 1, -EMSGSIZE },
+        /* 后两字节是合法长度，若先截成 16 位，这两项会被误收 */
+        { 0x00010020, -EMSGSIZE },
+        { 0x01000001, -EMSGSIZE },
+    };
+    struct gateway_request source = sample_request(1);
+    struct gateway_request decoded;
+    uint8_t wire[GATEWAY_WIRE_HEADER_SIZE];
+    size_t i;
+
+    CHECK(gateway_wire_encode(&source, wire, sizeof(wire)) == 0);
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        uint32_t len = cases[i].wire_len;
+
+        /* 直接填写协议头的第 32 到 35 字节，覆盖本地描述符无法表示的长度 */
+        wire[32] = (uint8_t)(len >> 24);
+        wire[33] = (uint8_t)(len >> 16);
+        wire[34] = (uint8_t)(len >> 8);
+        wire[35] = (uint8_t)len;
+        CHECK(gateway_wire_decode(wire, sizeof(wire), &decoded) == cases[i].expected_ret);
+        if (cases[i].expected_ret == 0)
+            CHECK(decoded.payload_len == len);
+    }
+    puts("GATEWAY_WIRE_PAYLOAD_LENGTH_PASS high_bits=rejected");
+    return 0;
+}
+
 static int test_spsc_ring(void)
 {
     struct gateway_request_ring ring;
@@ -141,8 +177,8 @@ static int test_slot_lifecycle(void)
 
 int main(void)
 {
-    if (test_wire_contract() != 0 || test_spsc_ring() != 0 ||
-        test_slot_lifecycle() != 0)
+    if (test_wire_contract() != 0 || test_wire_payload_length() != 0 ||
+        test_spsc_ring() != 0 || test_slot_lifecycle() != 0)
         return 1;
     puts("DPDK_RDMA_GATEWAY_PHASE1_CONTRACT_PASS");
     return 0;

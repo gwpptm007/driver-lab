@@ -13,7 +13,7 @@
           "title": "先把资源建好，再启动 worker",
           "stage": 0,
           "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/app/gateway_integrated_client.c", "anchor": "eal_args = rte_eal_init(argc, argv);", "symbol": "main", "lines": 27},
-          "explain": "main 先让 EAL 解析 DPDK 参数，再建立 mbuf pool、RX 队列和 ingress 上下文。随后主线程建立 RDMA 资源和连接，QP 到 RTS 后才创建 worker。这里不是两个线程同时初始化同一套资源。",
+          "explain": "main 先初始化 EAL、mbuf pool 和 RX 端口，再创建系统所需的 RDMA 资源并连接对端。默认由主线程收包和独立 worker 并发处理。测试使用 --prefill 时，主线程先把固定样本入队，再启动 worker，以便精确比较不同的批上限。",
           "input": "命令行分为 EAL 参数和应用参数；尚无可接收的 mbuf pool，也没有工作中的 RDMA worker。",
           "output": "DPDK 端口可以取包；ingress 中 ring、slot 状态和计数器完成初始化；连接成功后 worker 才开始消费。",
           "state": "初始化：main 持有全部资源\n运行时：main 负责 ingress；worker 负责 QP/CQ\n清理时：join 后由 main 统一释放",
@@ -24,7 +24,7 @@
         {
           "title": "RX burst 交来一组 mbuf",
           "stage": 1,
-          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/app/gateway_integrated_client.c", "anchor": "uint16_t count = rte_eth_rx_burst", "symbol": "main / RX loop", "lines": 17},
+          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/app/gateway_integrated_client.c", "anchor": "uint16_t count = rte_eth_rx_burst", "symbol": "receive_fixture / RX loop", "lines": 17},
           "explain": "rte_eth_rx_burst 返回本轮收到的数量，可能少于请求的 burst 大小，也可能为 0。main 逐个调用 gateway_ingress_process，再逐个释放 mbuf。process 只借用报文，不接管释放责任。",
           "input": "RX 队列中的 0 到 GATEWAY_E2E_BURST 个报文。",
           "output": "有包则解析并归还每个 mbuf；没包则累计 idle_polls，达到上限后结束收包循环。",
@@ -93,9 +93,9 @@
           "explain": "gateway_request 是线程之间使用的主机字节序结构体。slot_id 是本机 staging 的下标，远端没有同一个数组，所以 wire header 不传这个字段。线上格式由 gateway_wire_encode 按固定偏移显式写大端字节。",
           "input": "一个已填好的本地 request，携带 slot 身份和业务元数据。",
           "output": "本地交接使用 32 字节 descriptor；远端写入使用 40 字节 header 加 payload。",
-          "state": "本地：request 32 B，含 slot_id\n远端：wire header 40 B，不含本地指针或 slot_id\n本例一次 WRITE 长度：40 + 32 = 72 B",
+          "state": "本地描述符 32 B，含 slot_id\n线上 header 40 B，不携带 slot_id\n样本 WRITE 长度为 40 + 32 = 72 B",
           "principles": [{"title": "为什么不能直接发送 sizeof(struct)", "text": "结构体可能有对齐填充，整数还依赖主机字节序。显式编码把协议版本、字段偏移和保留位写清楚，跨机器才有稳定含义。静态断言只能约束本地布局，不会自动生成网络协议。"}, {"title": "generation 的作用范围", "text": "同一个 slot 会反复使用，generation 像本轮取号凭证。它拦截的是旧轮次回收，不是访问权限，也不是远端 exactly-once 保证。32 位值最终会回绕，不能宣称永久不重复。"}],
-          "warning": "wire decode 目前先把 32 位 payload_len 转为 16 位再校验，超宽值可能被截断；现有六个负例没有覆盖这一边界，不能说协议已完整防御恶意输入。",
+          "warning": "示例长度 0x00010020 的低 16 位是 32。解码端先以 32 位原值检查 2048 字节上限，再存入本地 16 位字段，这个超长输入会被拒绝。",
           "next": "沿 enqueue 找到真正发布 descriptor 的那次原子写"
         },
         {
@@ -130,15 +130,15 @@
           "input": "slot 0 为 INFLIGHT，generation=1；worker 已获得本次 WRITE 成功完成。",
           "output": "slot 0 变为 FREE；下一次 prepare 得到 generation=2。旧 generation=1 再来回收时被拒绝。",
           "state": "第 1 轮：FREE → READY(gen1) → INFLIGHT → FREE\n第 2 轮：READY(gen2) → INFLIGHT\ncomplete(gen1) → ESTALE，保留第 2 轮状态",
-          "principles": [{"title": "检查身份，不是假装完成", "text": "complete 是本地状态操作，不是一个等待 RDMA 的 API。worker 的正常顺序是 mark_inflight → write_request（内部等待 CQE）→ complete。失败时不能为了 active_slots=0 就调用 complete。"}, {"title": "取消与完成不是同一动作", "text": "cancel_ready 是 producer 放弃尚未发布的任务；complete 是 consumer 结束已投递任务。它们的调用方、允许状态和安全条件都不同。"}],
-          "warning": "当前正常路径每次只处理一个在途 WRITE；扩成 batch 后还要建立 WR 与 slot/generation 的映射，不能只改循环次数。",
-          "next": "进入第 03 章，找到 write_request 内真正的 MR 和完成等待"
+          "principles": [{"title": "谁来确认完成", "text": "worker 先把本批每个 slot 标为 INFLIGHT。确认尾项的成功 CQE 后，才从本批保留的描述符里取出 slot_id 和 generation，逐个归还。"}, {"title": "谁能取消", "text": "producer 可以撤销尚未入队的 READY 请求。设备可能已经接收的请求由 worker 保留到连接清理。"}],
+          "warning": "CQE 的 wr_id 用于匹配批尾，它不携带本地 slot 的 generation。worker 必须保存这批描述符直到确认完成。",
+          "next": "进入第 03 章，跟踪多个 WRITE 怎样共享一条成功完成通知"
         }
       ],
       "experiment": {
         "note": "Phase 1 不依赖 DPDK 或 RNIC，但需要支持 C11 的 C 编译器与 make。该测试验证协议和本地状态操作，不生成真实 CQE。",
         "commands": "cd linux-driver-lab/projects/project-dpdk-rdma-gateway\nmake test\nrg -n 'test_spsc_ring|test_slot_lifecycle|GATEWAY_.*PASS' tests/contract_test.c",
-        "expected": "命令退出码为 0；核对 GATEWAY_RING_SPSC_PASS requests=256 full_empty_wrap=pass、GATEWAY_SLOT_LIFECYCLE_PASS stale_completion=blocked generation=2 和 DPDK_RDMA_GATEWAY_PHASE1_CONTRACT_PASS。",
+        "expected": "检查进程退出码和 GATEWAY_WIRE_PAYLOAD_LENGTH_PASS high_bits=rejected，再核对 ring 的满、空、回绕断言及 GATEWAY_SLOT_LIFECYCLE_PASS stale_completion=blocked generation=2。",
         "links": [{"title": "契约测试源码", "href": "../../tests/contract_test.c"}, {"title": "历史 Phase 1 记录", "href": "../../tests/TEST_RECORD_20260713_PHASE1_CONTRACT.md"}, {"title": "SPSC 基础文章", "href": "../fundamentals/04_SPSC_RING_GENERATION_AND_SLOT_LIFECYCLE.md"}]
       },
       "quiz": [{"question": "worker 出队后，producer 可以覆写 staging 吗？", "answer": "不可以。只能复用 ring 数组位置，staging 要等 WRITE 完成后 slot 回到 FREE。"}, {"question": "为什么不能把 phase==READY 当作扫描发送的条件？", "answer": "READY 先于 payload 写入，绕过 ring 的发布协议会读到未完成数据。"}, {"question": "contract_test 的 SPSC PASS 能否证明双线程永远正确？", "answer": "不能。测试按顺序操作 ring，没有覆盖所有并发交错，更没有覆盖 worker 的停止竞态。"}]
@@ -149,13 +149,13 @@
       "question": "本地 CQE、slot 归还、远端验证和应用消费，为什么是四件不同的事？",
       "example": "64 个输入包产生 48 个 UDP 请求，每条 payload 32 B。每次 WRITE 是 40 B header + 32 B payload，共 48×72=3456 B。最后一条是 request 48，对应 PCAP index 62 的 GATEWAY_UDP_0062。",
       "flow": ["TCP 元数据", "worker 出队", "复制到 MR", "WRITE / CQE", "归还 slot", "远端校验"],
-      "scope": "当前使用 RC、单 worker、同步逐请求 WRITE，所有请求覆盖同一个 remote.addr。远端只验证最后一条记录，不是可靠消息队列、逐条消费服务或持久化系统。本轮注释改造未修复已识别的退出交错与 wire 长度截断问题。",
+      "scope": "集成路径使用一个 RC QP 和一个 worker，一批最多投递 8 个 WRITE。服务端提供 64 个独立的固定槽，会话内按序使用。服务端在收到本轮结束消息后逐条核验，持续消费和槽位循环复用还需要额外协议。",
       "steps": [
         {
-          "title": "控制面只交换连接信息",
+          "title": "先约定记录表，再让 RC 队列对就绪",
           "stage": 0,
-          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_rdma_backend.c", "anchor": "int gateway_rdma_backend_connect(", "symbol": "gateway_rdma_backend_connect", "lines": 11},
-          "explain": "TCP 交换 QPN、PSN、GID 和 MR 地址/rkey 等元数据，随后把 QP 转到可发送状态。业务 payload 不经过这条 TCP 连接。后面 BATCH_DONE 与远端验证回复也走 TCP，但它们是控制消息。",
+          "source": {"file": "linux-driver-lab/track-rdma-core/project-rdma-one-sided-kv/src/rdma_context.c", "anchor": "int rdma_cs_qp_to_rts(", "symbol": "rdma_cs_qp_to_rts", "lines": 7},
+          "explain": "批模式两端先用 TCP 对照表的版本、64 个槽以及 2088 字节步长，再交换 QPN、PSN、GID、注册表地址和 rkey。这里的公共函数按 INIT、RTR、RTS 的顺序配置 QP，两端再互发 READY，客户端才开始提交 WRITE。",
           "input": "本端已创建 verbs 资源；对端也已经准备好。",
           "output": "backend 保存远端地址与权限信息，QP 到 RTS。",
           "state": "控制面：TCP 元数据和批次结束通知\n数据面：registered send MR → RDMA WRITE → remote MR",
@@ -164,61 +164,61 @@
           "next": "看 worker 从 ring 取到 descriptor 后按什么顺序调用 backend"
         },
         {
-          "title": "worker 把状态转换与一次 WRITE 串起来",
+          "title": "worker 怎样保留一批请求的身份",
           "stage": 1,
-          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c", "anchor": "worker->stats.dequeued_requests++;", "symbol": "gateway_rdma_worker_run", "lines": 23},
-          "explain": "worker 先把 slot 标成 INFLIGHT，再调用 write_request，成功后才 complete。这里使用 || 短路判断：前一步失败，后面的操作就不执行。这样失败发送不会被错误地当成成功回收。",
-          "input": "局部 request 与其 staging payload。",
-          "output": "成功时 completed、payload_bytes、write_bytes 增加；任一步失败则 errors 增加并退出循环。",
-          "state": "成功：READY → INFLIGHT → WRITE 成功 → FREE\n失败：errors +1，停止处理，不伪造完成\n普通 stats 由 worker 写，main 在 join 后读",
-          "principles": [{"title": "线程入口的 void * 是什么", "text": "pthread 入口统一接收 void *，这里把它还原为 gateway_rdma_worker 指针。这个对象实际在 main 的栈上，里面还引用 ingress/backend；所以 main 必须等 worker 结束，不能先释放引用的资源。"}, {"title": "当前不是 batch 管线", "text": "每次 write_request 都等待 CQE 后才返回，下一条请求要排在它后面。这让复用一个发送 MR 更容易理解，但限制了并行在途深度。优化前应先量出瓶颈，再扩大 outstanding 数。"}],
+          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c", "anchor": "worker->stats.dequeued_requests++;", "symbol": "gateway_rdma_worker_run", "lines": 29},
+          "explain": "worker 把当前可取的描述符收进数组，逐个检查 slot 的 generation 并标记 INFLIGHT。取满一批或队列暂时为空就提交。发送成功以后，它沿同一数组归还每个 slot，因此尾项的一条通知可以对应到多份原始 payload。",
+          "input": "例如一批有 request 1、2、3，各自指向一个本轮占用的 staging slot。",
+          "output": "尾项成功后 completed_batches 增加 1，三份 slot 陆续归还，completed_requests 增加 3。",
+          "state": "三份 READY → 三份 INFLIGHT → 批尾确认 → 分别 FREE\npost 或 poll 失败 → 保留在途槽 → worker 退出",
+          "principles": [{"title": "为什么保存整个数组", "text": "CQE 只能给出尾项的 wr_id。回收前两个请求所需的 slot_id 和 generation 都来自 worker 保留的描述符。"}, {"title": "小流量也能送走", "text": "队列临时为空时，已有的一两条请求直接封成短批。worker 不需要等人凑满八条才完成最后一个请求。"}],
           "warning": "错误路径没有自动重连、重排队或端到端重试；主线程最后的断言与清理负责暴露失败。",
-          "next": "区分栈上 record、注册 send MR 和远端 MR"
+          "next": "比较本地发送槽和远端记录槽在第二批时会发生什么"
         },
         {
-          "title": "栈上 record 不直接交给设备异步读取",
+          "title": "每个 WRITE 读写哪一段注册内存",
           "stage": 2,
-          "source": {"file": "linux-driver-lab/track-rdma-core/project-rdma-one-sided-kv/src/rdma_context.c", "anchor": "int rdma_cs_post_write_at(", "symbol": "rdma_cs_post_write_at", "lines": 14},
-          "explain": "gateway_rdma_write_request 先在栈上拼出 header+payload，再调用这里的辅助函数。辅助函数把整条记录复制到 context->buf，它属于已注册 MR，然后构造并提交 WRITE。真正的异步数据源是 MR，不是即将离开作用域的栈数组。",
-          "input": "record[0..71]，其中前 40 字节为 wire header，后 32 字节为 payload。",
-          "output": "send MR 中有完整记录，WRITE 被投递；gateway backend 随后轮询 CQ。",
-          "state": "mbuf → staging → 栈 record → registered send MR → remote MR\n当前实现有多次复制，不是端到端零拷贝",
-          "principles": [{"title": "post 成功不等于数据已搬完", "text": "post 成功表示工作请求已交给 provider；在完成之前，非 inline 的发送 buffer 不能随意修改或复用。当前 backend 等 CQE 才返回，因此下一次写 send MR 不会与前一次正常发送重叠。"}, {"title": "为什么复制仍然有教学价值", "text": "复制把 DPDK 收包寿命、staging 交接寿命和 MR 发送寿命明确分开。将来优化复制时，需要同时设计注册范围、对齐、引用计数和完成后回收，不能只删除 memcpy。"}],
-          "warning": "这里复用 one-sided-kv 项目的底层代码，仅作为阅读依赖；本轮不修改该 track。",
-          "next": "回到 backend 确认 CQE 等待，再检查停止条件"
+          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_rdma_backend.c", "anchor": "uint8_t *record = backend->batch_buf + i * GATEWAY_RDMA_RECORD_SIZE;", "symbol": "gateway_rdma_write_batch", "lines": 26},
+          "explain": "记录直接编码进已注册的本地槽，SGE 保存其地址、长度和 lkey。三个 WR 串成一条链，远端目标分别是注册表的第 0、1、2 槽。每个 WR 写 72 字节，相邻目标地址相距 2088 字节，足以容纳最大 payload。",
+          "input": "单条示例为 40 字节头和 32 字节 payload，三条数据各自有独立的本地、远端地址。",
+          "output": "链尾带 IBV_SEND_SIGNALED。成功 CQE 的 wr_id 和 opcode 均匹配，整批才被确认为已写完。",
+          "state": "第一批 3 条：本地槽 0..2 → 远端槽 0..2\n尾 CQE 后第二批：本地槽从 0 复用 → 远端槽从 3 继续",
+          "principles": [{"title": "post 成功后谁还在读", "text": "非 inline WRITE 允许设备在 post 返回后继续读数据。整个批次共用一个发送地址会让前面的请求读到后写入的内容，因此每个 WR 必须保有独立且稳定的数据。"}, {"title": "尾项可以证明哪些操作完成", "text": "这里始终只有一条 RC 发送队列、一批在途 WRITE。该批最后一个 WRITE 成功完成，意味着排在它前面的 WRITE 也已完成。其他 QP 的工作需要各自的完成依据。"}],
+          "warning": "post 失败时，链首的一部分可能已经交给设备。后端停止发送并保留本地注册区，直至 QP 销毁。",
+          "next": "观察最后一个请求恰好出现在首次读空之后时如何处理"
         },
         {
-          "title": "停止标志不是排空证明",
+          "title": "stop 后为什么还要再读一次 ring",
           "stage": 4,
           "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c", "anchor": "if (ret == -ENOENT) {", "symbol": "gateway_rdma_worker_run / stop", "lines": 15},
-          "explain": "当前代码先 dequeue，发现空后再读 stop。意图是生产者停止且队列为空才退出，但两次观察有时间差。若生产者在这两次观察之间发布最后一条并设置 stop，worker 就可能漏掉它而退出。",
+          "explain": "若 consumer 首次读空后，producer 刚好发布末项并设置 stop，第一次读空已经过时。看到 stop 后，worker 再次 dequeue。取到末项就照常发送，复查仍为空才退出。",
           "input": "consumer 刚读到空队列，producer 尚未结束。",
-          "output": "正常情况下处理完后退出；某些交错下可能留下 READY 请求。main 的计数断言能报错，但断言不能修复退出逻辑。",
-          "state": "潜在交错：consumer 读空 → producer enqueue 最后一条\n→ producer stop=1 → consumer 读到 stop → 直接退出",
-          "principles": [{"title": "acquire 不会让过去的读取重新发生", "text": "读取 stop 的 acquire 能约束之后的访问，却不会自动重新检查之前读过的 producer 索引。后续修复应在确认 producer 已停止后复查 ring，再决定退出，并用屏障或测试钩子固定这个交错。"}, {"title": "join 的真实含义", "text": "join 只表示线程已经结束，成功处理完、主动停止和遇错退出都可能结束。必须另外检查 completed、errors、active_slots；然后才销毁 QP/MR 和 ingress。"}],
-          "warning": "这是本轮源码阅读识别出的待修复项，不把原有注释当成正确性证明，也不把历史 Phase 4 PASS 当成所有交错都通过。",
+          "output": "固定交错中，末项经过 INFLIGHT、尾 CQE 和回收；主线程 join 后核对错误、完成数及剩余 slot。",
+          "state": "consumer 首次读空 → producer 入队并 stop\n→ consumer acquire 看到 stop → 复查并取出末项 → 处理完再次读空退出",
+          "principles": [{"title": "acquire 对哪一次读取生效", "text": "producer 的 release stop 发布此前的入队动作。worker 的 acquire stop 约束其后执行的 dequeue，首次读取发生在 acquire 之前，无法代替这次复查。"}, {"title": "怎样重现这个窗口", "text": "make test-worker 使用链接器包装 dequeue。在首个空结果返回 worker 前，测试先入队并设置 stop，把原本依赖调度运气的执行顺序固定下来。"}],
+          "warning": "主线程必须先结束入队再设置 stop，否则即使复查读空，之后仍可能有新请求。",
           "next": "最后核对服务器究竟验证了多少条记录"
         },
         {
-          "title": "48 次完成，远端只校验最后一条",
+          "title": "48 个远端槽分别保存了哪条记录",
           "stage": 5,
-          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/phase4_e2e_test.sh", "anchor": "grep -q 'GATEWAY_E2E_REMOTE_LAST_RECORD_PASS", "symbol": "Phase 4 marker assertions", "lines": 10},
-          "explain": "client 完成 48 次 WRITE 后发 BATCH_DONE。server 校验同一 remote MR 上留下的 request 48 及 payload，再回 E2E_REMOTE_VALIDATED。最后一条 UDP 的 PCAP 下标是 62，因为 63 属于每四包中的非 UDP 包。",
-          "input": "client 的所有本地完成计数，以及 server 最后一次写入后的 MR。",
-          "output": "client：48 completed，1536 payload bytes，3456 write bytes，0 active slots；server：最后记录 request_id=48、payload=GATEWAY_UDP_0062。",
-          "state": "本地 CQE：对应 WRITE 完成\nslot FREE：本地数据可以复用\n远端最终校验：最后一条内容匹配\n逐条消费 / 持久化：当前没有证明",
-          "principles": [{"title": "为什么不是远端消息队列", "text": "每条 WRITE 都使用同一个 remote.addr，后面的覆盖前面的。若要逐条消费，需要远端槽位、发布协议、credit、去重和消费确认；仅把本地 CQE 数到 48 不够。"}, {"title": "从 marker 读出证明范围", "text": "marker 名称中的 LAST_RECORD 很关键。它与 client 的 completed=48 共同证明这条实验路径的本地完成及最终内容，不证明远端应用看见并消费了全部中间记录。"}],
+          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/phase4_e2e_test.sh", "anchor": "grep -Fxq 'GATEWAY_E2E_REMOTE_RECORDS_PASS", "symbol": "Phase 4 / remote records", "lines": 10},
+          "explain": "client 确认所有尾 CQE 后通过 TCP 发出结束消息，server 按固定 PCAP 的 UDP 顺序核对 48 个槽的 request_id、长度和 payload。request 48 应落在槽 47，内容对应 PCAP 下标 62。",
+          "input": "64 个输入包中 48 个是 UDP，服务端已为这次会话保留相应槽位。",
+          "output": "client 完成 48 条、累计 1536 字节 payload 和 3456 字节 WRITE，剩余活动槽为零。server 逐一核验请求 1 至 48 后才发确认。",
+          "state": "批尾 CQE → 本批 WRITE 完成\nslot FREE → 允许复用本地 staging\n服务端确认 → 48 条记录已按预期读回",
+          "principles": [{"title": "第 49 个请求会写到哪里", "text": "新批沿远端表继续写。若剩余空间容纳不了整批，客户端在 post 前报错。服务端逐槽读完后的 TCP 回复只完成本次实验，持续服务还需要归还可复用槽的协议。"}, {"title": "为什么同时看两端", "text": "本地完成计数可以发现漏处理。远端第 0、1、2 槽分别核对不同的 payload，能发现把多条 WR 指向同一数据源或同一目标地址的错误。"}],
           "warning": "pcap + RXE 是软件功能证据，不是物理 NIC/RNIC 的吞吐、NUMA 或 offload 测量。",
           "next": "用作品集学习页练习把这一结论说清楚，并指出下一项最小补证实验"
         }
       ],
       "experiment": {
-        "note": "端到端复验需要 Linux、libdpdk、libibverbs、可用 RDMA device 与对应 GID。先读 TEST_FLOW 的环境要求。完整回归仅在阶段收口执行；本轮未运行 make test-all。",
-        "commands": "cd linux-driver-lab/projects/project-dpdk-rdma-gateway\nmake test-phase4\n# 收口时再执行\nmake test-all\nrg -n 'REMOTE_LAST_RECORD|completed=48|active_slots=0' tests/phase4_e2e_test.sh",
-        "expected": "两个 make 的退出码均须为 0。Phase 4 要同时核对 client 完成数、server 最终记录、双方 cleanup 和总 PASS，不能只搜索一个 PASS 字符串。",
-        "links": [{"title": "完整实验流程", "href": "../../tests/TEST_FLOW.md"}, {"title": "历史 Phase 4 记录", "href": "../../tests/TEST_RECORD_20260713_PHASE4_E2E.md"}, {"title": "rdma-core post_send 手册", "href": "https://github.com/linux-rdma/rdma-core/blob/master/libibverbs/man/ibv_post_send.3"}, {"title": "本轮验证与待补项", "href": "../../../tests/TEST_RECORD_20261029_LEARNING.md"}]
+        "note": "端到端复验需要 Linux、libdpdk、libibverbs、可用 RDMA device 与对应 GID。make test-worker 可在安装开发依赖的 Linux 上先核对固定停止交错。",
+        "commands": "cd linux-driver-lab/projects/project-dpdk-rdma-gateway\nmake test-worker\nmake test-phase4\nmake test-all",
+        "expected": "命令应以 0 退出。比对 client 的请求数、成功批数与活动槽数，再核对 server 读回的记录总数、两端清理和总结果。",
+        "links": [{"title": "完整实验流程", "href": "../../tests/TEST_FLOW.md"}, {"title": "批量 RXE 验收记录", "href": "../../tests/TEST_RECORD_20261128_BATCH_RXE.md"}, {"title": "历史单槽验证", "href": "../../tests/TEST_RECORD_20260713_PHASE4_E2E.md"}, {"title": "rdma-core post_send 手册", "href": "https://github.com/linux-rdma/rdma-core/blob/master/libibverbs/man/ibv_post_send.3"}]
       },
-      "quiz": [{"question": "为什么栈上的 record 离开函数后没有成为悬空发送源？", "answer": "底层先把完整 record 复制到已注册 context->buf；设备使用这个 MR，backend 还会等待 CQE 后才返回。"}, {"question": "join 返回是否说明所有请求完成？", "answer": "不是。worker 可能遇错或在停止交错下提前退出。还要检查 completed/errors/active_slots，并补正确的退出协议。"}, {"question": "怎样把最后记录验证升级为逐条验证？", "answer": "需要远端多记录存储与发布/消费协议，逐条核对 request_id、长度和内容；必须约束槽位复用和背压，而非只修改一个 marker。"}]
+      "quiz": [{"question": "批内第二个 WR 可以覆盖第一个 WR 的本地数据吗？", "answer": "前一项可能仍在读取，因此本批每个 WR 使用独立的注册缓冲。确认批尾成功后下一批可以复用这些本地地址。"}, {"question": "join 返回后还要检查什么？", "answer": "要核对 errors、staged、dequeued、completed 与 active_slots。worker 在 post 或 poll 失败时也会退出。"}, {"question": "服务端读回 48 条记录后能否让下一批从槽 0 覆盖？", "answer": "当前会话只前进，不回绕。要持续循环使用，客户端需要知道哪些槽已被服务端消费并归还。"}]
     }
   ]
 }

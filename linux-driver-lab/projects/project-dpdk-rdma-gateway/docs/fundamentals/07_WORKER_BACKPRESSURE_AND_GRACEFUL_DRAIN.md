@@ -9,10 +9,10 @@ worker 的循环可概括为：
 ```text
 dequeue (acquire)
   -> READY 变为 INFLIGHT
-  -> 构造 wire bytes
-  -> post RDMA WRITE
-  -> poll CQ
-  -> 用 completion 的 generation 完成 slot
+  -> 在独立的注册缓冲里准备每条记录
+  -> post 一条 WRITE 链
+  -> 确认批尾的成功 CQE
+  -> 用保留的描述符逐个核对 generation 并归还 slot
 ```
 
 producer 不应绕过该循环去碰 QP/CQ；同样，worker 不应反过来读 DPDK mbuf。这样每个外部资源都有单一线程所有者，出错时可以按 slot、request、WR 三个层面追踪。
@@ -36,14 +36,14 @@ worker 消费跟不上
 
 ## 7.3 当前模型的有意限制
 
-当前代码采用小规模、易验证的发送/完成路径，不把“批量 WR”“多个 QP”“多个 worker”伪装成已经具备的能力。具体限制包括：
+集成模式允许一个有界批次在途。当前的边界如下。
 
 - 单 ingress producer、单 RDMA consumer；
 - staging slot 数和 ring 深度均为 64；
-- 完成归属以每个 slot 的 generation 为基础；
+- 每批最多 8 个 WR，成功批尾和本地描述符数组共同决定可以归还哪些 slot；
 - 不承诺请求重试、远端幂等或生产级拥塞控制。
 
-这些限制使 Phase 4 可以把 `staged = dequeued = completed` 作为强断言。扩展时首先要替换这些断言为适合多队列/批量模型的守恒关系，而不是悄悄放宽它们。
+无错误地排空队列后仍应满足 `staged = dequeued = completed`。发送相同数量的请求，成功批数可能小于请求数，每个批尾只产生一条成功 CQE。
 
 ## 7.4 优雅停止的协议
 
@@ -57,7 +57,7 @@ worker 消费跟不上
 
 因此 worker 的退出条件必须同时考虑“已请求 stop”和“ring 已空且无 outstanding WR”。只检测 stop flag 会留下 READY 或 INFLIGHT slot，且破坏测试中的 active-slot 归零断言。
 
-**当前实现仍有时序缺口**：worker 先读空 ring，再读 stop；若 producer 在两次观察之间发布最后一条并 stop，worker 可能提前退出。应在 acquire 确认 producer 已停止后复查 ring，并增加确定性交错测试。本轮只校正注释和讲解，未修改运行逻辑；历史 Phase 4 PASS 不证明这个窗口已被覆盖。见 [HTML 第 03 章](../learning/index.html#03-step-4)。
+worker 首次读空后，producer 仍可能发布最后一条并设置 stop。acquire 观察到 stop 后，worker 再次 dequeue，处理新发现的末项。只有复查也为空才退出。`make test-worker` 固定重现这一先后顺序。见 [HTML 第 03 章](../learning/index.html#03-step-4)。
 
 ## 7.5 失败时的 drain
 
@@ -67,6 +67,6 @@ worker 消费跟不上
 
 ## 7.6 下一阶段的可验证扩展
 
-Phase 5 的 batch 与 selective signaling 至少应新增：SQ budget、未完成 WR 数、CQ poll 批次、最大 ring occupancy、slot 高水位，以及基于压力的 ingress 降载策略。验收条件应包括“关闭时所有批次都有可解释的完成归属”，而不只是吞吐数字上升。
+当前已有单批 WR 数上限和成功批数。多批并发会额外引入 SQ 可用额度、各批待回收描述符以及错误后仍在途的工作，评估前应设计相应计数和关闭流程。
 
-相关代码：[`gateway_rdma_worker.h`](../../include/gateway_rdma_worker.h)、[`gateway_rdma_worker.c`](../../src/gateway_rdma_worker.c)、[`test_gateway_end_to_end.c`](../../tests/test_gateway_end_to_end.c)。
+相关代码见 [worker 接口](../../include/gateway_rdma_worker.h)、[worker 实现](../../src/gateway_rdma_worker.c)和[端到端脚本](../../tests/phase4_e2e_test.sh)。

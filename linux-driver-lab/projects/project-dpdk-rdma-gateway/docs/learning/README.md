@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 01 | 真实 PCAP → 初始化 → RX → 解析 → staging → mbuf 归还 | 5 |
 | 02 | descriptor/wire → release/acquire → ring 与 slot → generation | 4 |
-| 03 | 控制面 → worker → MR → CQE → stop 边界 → 远端验证 | 5 |
+| 03 | RC 建链 → 批量 WRITE → 批尾 CQE → stop 后复查 → 远端逐槽验证 | 5 |
 
 每步都有固定输入、源码行号、输入输出、状态变化、原理讲解、失败边界和下一停点。路径图随步骤高亮，支持逐步与连续阅读。测试命令与复述问题位于各章末尾。
 
@@ -29,6 +29,6 @@ python3 linux-driver-lab/projects/learning-tools/verify.py
 
 ## 边界
 
-[基础知识](../fundamentals/README.md) 保留完整概念说明；HTML 负责当前源码走读。[TEST_FLOW](../../tests/TEST_FLOW.md) 保留真实运行流程。[本轮记录](../../../tests/TEST_RECORD_20261029_LEARNING.md) 只记录实际执行的检查，不冒充 Phase 1-4 新回归。
+[基础知识](../fundamentals/README.md) 配合 HTML 解释源码中的设计选择。运行环境和命令见 [TEST_FLOW](../../tests/TEST_FLOW.md)，对照数据见 [批量 RXE 验收记录](../../tests/TEST_RECORD_20261128_BATCH_RXE.md)。
 
-待补项已在第 02、03 章说明：wire 长度缩窄、stop 交错、parser 子集、远端仅验证最后记录。本轮不修改这些行为，也不宣称完成全面代码审计。
+当前示例面向 Ethernet/IPv4/UDP 子集。每个连接只向前分配 64 个远端槽，成功的批尾 CQE 允许回收本地缓冲，远端服务在结束消息到达后逐槽读回。持续消费、槽位循环复用和持久化确认需要单独设计。

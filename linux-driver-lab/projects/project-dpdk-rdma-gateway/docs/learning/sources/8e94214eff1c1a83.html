@@ -3,59 +3,88 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/phase4_e2e_test.sh · 源码</title><link rel="stylesheet" href="../../../../learning-tools/reader.css">
 </head><body class="source-page"><header><a href="../index.html">返回学习页</a>
-<h1>linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/phase4_e2e_test.sh</h1><p>当前源码快照 · SHA256 ba81c608a98c86d7e3b85026617207ec54918fa2edf85a125805a70575a531c4</p></header>
+<h1>linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/phase4_e2e_test.sh</h1><p>当前源码快照 · SHA256 684f66298f4d14331b1091e29519b3b3c4947f0d3d8fac3dc6f22970c28f3972</p></header>
 <main><pre class="source-list"><span class="source-line" id="L1"><a href="#L1">1</a><code>#!/usr/bin/env bash</code></span>
 <span class="source-line" id="L2"><a href="#L2">2</a><code>set -euo pipefail</code></span>
 <span class="source-line" id="L3"><a href="#L3">3</a><code></code></span>
-<span class="source-line" id="L4"><a href="#L4">4</a><code>PROJECT_ROOT=$(cd &quot;$(dirname &quot;$0&quot;)/..&quot; &amp;&amp; pwd)</code></span>
+<span class="source-line" id="L4"><a href="#L4">4</a><code>PROJECT_ROOT=$(cd &quot;$(dirname &quot;${BASH_SOURCE[0]}&quot;)/..&quot; &amp;&amp; pwd)</code></span>
 <span class="source-line" id="L5"><a href="#L5">5</a><code>cd &quot;${PROJECT_ROOT}&quot;</code></span>
 <span class="source-line" id="L6"><a href="#L6">6</a><code>mkdir -p tests/runtime</code></span>
 <span class="source-line" id="L7"><a href="#L7">7</a><code></code></span>
 <span class="source-line" id="L8"><a href="#L8">8</a><code>RDMA_DEVICE=${RDMA_DEVICE:-rxe0}</code></span>
 <span class="source-line" id="L9"><a href="#L9">9</a><code>RDMA_GID_INDEX=${RDMA_GID_INDEX:-1}</code></span>
 <span class="source-line" id="L10"><a href="#L10">10</a><code>RDMA_PORT=${RDMA_PORT:-18616}</code></span>
-<span class="source-line" id="L11"><a href="#L11">11</a><code>SERVER_LOG=tests/runtime/phase4_server.log</code></span>
-<span class="source-line" id="L12"><a href="#L12">12</a><code>CLIENT_LOG=tests/runtime/phase4_client.log</code></span>
-<span class="source-line" id="L13"><a href="#L13">13</a><code>source tests/rdma_test_env.sh</code></span>
-<span class="source-line" id="L14"><a href="#L14">14</a><code></code></span>
-<span class="source-line" id="L15"><a href="#L15">15</a><code>cleanup() {</code></span>
-<span class="source-line" id="L16"><a href="#L16">16</a><code>  if [[ -n &quot;${server_pid:-}&quot; ]] &amp;&amp; kill -0 &quot;${server_pid}&quot; 2&gt;/dev/null; then</code></span>
-<span class="source-line" id="L17"><a href="#L17">17</a><code>    kill &quot;${server_pid}&quot; 2&gt;/dev/null || true</code></span>
-<span class="source-line" id="L18"><a href="#L18">18</a><code>    wait &quot;${server_pid}&quot; 2&gt;/dev/null || true</code></span>
-<span class="source-line" id="L19"><a href="#L19">19</a><code>  fi</code></span>
-<span class="source-line" id="L20"><a href="#L20">20</a><code>}</code></span>
-<span class="source-line" id="L21"><a href="#L21">21</a><code>trap cleanup EXIT</code></span>
-<span class="source-line" id="L22"><a href="#L22">22</a><code></code></span>
-<span class="source-line" id="L23"><a href="#L23">23</a><code># 端到端测试复用同一份 3 UDP / 1 ICMP pcap，并检查目标 RXE GID。</code></span>
-<span class="source-line" id="L24"><a href="#L24">24</a><code>gateway_check_rdma_env</code></span>
-<span class="source-line" id="L25"><a href="#L25">25</a><code>python3 tools/gen_gateway_pcap.py tests/runtime/gateway_phase4.pcap 64</code></span>
-<span class="source-line" id="L26"><a href="#L26">26</a><code>make integrated</code></span>
-<span class="source-line" id="L27"><a href="#L27">27</a><code></code></span>
-<span class="source-line" id="L28"><a href="#L28">28</a><code>timeout 30s ./build/gateway-integrated-server \</code></span>
-<span class="source-line" id="L29"><a href="#L29">29</a><code>  --listen 127.0.0.1 --port &quot;${RDMA_PORT}&quot; --device &quot;${RDMA_DEVICE}&quot; \</code></span>
-<span class="source-line" id="L30"><a href="#L30">30</a><code>  --ib-port 1 --gid-index &quot;${RDMA_GID_INDEX}&quot; &gt;&quot;${SERVER_LOG}&quot; 2&gt;&amp;1 &amp;</code></span>
-<span class="source-line" id="L31"><a href="#L31">31</a><code>server_pid=$!</code></span>
-<span class="source-line" id="L32"><a href="#L32">32</a><code>sleep 1</code></span>
-<span class="source-line" id="L33"><a href="#L33">33</a><code>timeout 30s ./build/gateway-integrated-client \</code></span>
-<span class="source-line" id="L34"><a href="#L34">34</a><code>  -l 0 -n 4 --no-pci --no-huge \</code></span>
-<span class="source-line" id="L35"><a href="#L35">35</a><code>  --file-prefix &quot;dpdk_rdma_gateway_phase4_$$&quot; \</code></span>
-<span class="source-line" id="L36"><a href="#L36">36</a><code>  --vdev &quot;net_pcap0,rx_pcap=tests/runtime/gateway_phase4.pcap&quot; -- \</code></span>
-<span class="source-line" id="L37"><a href="#L37">37</a><code>  --expected-packets 64 --server 127.0.0.1 --port &quot;${RDMA_PORT}&quot; \</code></span>
-<span class="source-line" id="L38"><a href="#L38">38</a><code>  --device &quot;${RDMA_DEVICE}&quot; --ib-port 1 --gid-index &quot;${RDMA_GID_INDEX}&quot; \</code></span>
-<span class="source-line" id="L39"><a href="#L39">39</a><code>  &gt;&quot;${CLIENT_LOG}&quot; 2&gt;&amp;1</code></span>
-<span class="source-line" id="L40"><a href="#L40">40</a><code>wait &quot;${server_pid}&quot;</code></span>
-<span class="source-line" id="L41"><a href="#L41">41</a><code>trap - EXIT</code></span>
-<span class="source-line" id="L42"><a href="#L42">42</a><code></code></span>
-<span class="source-line" id="L43"><a href="#L43">43</a><code>grep -q &#x27;GATEWAY_E2E_SERVER_READY&#x27; &quot;${SERVER_LOG}&quot;</code></span>
-<span class="source-line" id="L44"><a href="#L44">44</a><code>grep -q &#x27;GATEWAY_E2E_REMOTE_LAST_RECORD_PASS request_id=48 payload=GATEWAY_UDP_0062&#x27; &quot;${SERVER_LOG}&quot;</code></span>
-<span class="source-line" id="L45"><a href="#L45">45</a><code>grep -q &#x27;DPDK_RDMA_GATEWAY_PHASE4_SERVER_PASS&#x27; &quot;${SERVER_LOG}&quot;</code></span>
-<span class="source-line" id="L46"><a href="#L46">46</a><code>grep -q &#x27;cleanup=complete role=e2e_server result=pass&#x27; &quot;${SERVER_LOG}&quot;</code></span>
-<span class="source-line" id="L47"><a href="#L47">47</a><code>grep -q &#x27;GATEWAY_E2E_QP_RTS_PASS&#x27; &quot;${CLIENT_LOG}&quot;</code></span>
-<span class="source-line" id="L48"><a href="#L48">48</a><code>grep -q &#x27;GATEWAY_E2E_INGRESS_RESULT rx=64 udp=48 unsupported=16 staged=48 ring_full=0 slot_exhausted=0&#x27; &quot;${CLIENT_LOG}&quot;</code></span>
-<span class="source-line" id="L49"><a href="#L49">49</a><code>grep -q &#x27;GATEWAY_E2E_RDMA_RESULT dequeued=48 completed=48 payload_bytes=1536 write_bytes=3456 errors=0 active_slots=0&#x27; &quot;${CLIENT_LOG}&quot;</code></span>
-<span class="source-line" id="L50"><a href="#L50">50</a><code>grep -q &#x27;DPDK_RDMA_GATEWAY_PHASE4_E2E_PASS&#x27; &quot;${CLIENT_LOG}&quot;</code></span>
-<span class="source-line" id="L51"><a href="#L51">51</a><code>grep -q &#x27;cleanup=complete role=e2e_client result=pass&#x27; &quot;${CLIENT_LOG}&quot;</code></span>
-<span class="source-line" id="L52"><a href="#L52">52</a><code></code></span>
-<span class="source-line" id="L53"><a href="#L53">53</a><code>echo &#x27;DPDK_RDMA_GATEWAY_PHASE4_E2E_PASS&#x27;</code></span>
-<span class="source-line" id="L54"><a href="#L54">54</a><code>echo &#x27;PASS: DPDK-RDMA gateway Phase 4 integrated pcap-to-RDMA path&#x27;</code></span>
-<span class="source-line" id="L55"><a href="#L55">55</a><code>echo &#x27;script_summary name=phase4_e2e_test status=pass&#x27;</code></span></pre></main></body></html>
+<span class="source-line" id="L11"><a href="#L11">11</a><code>source tests/rdma_test_env.sh</code></span>
+<span class="source-line" id="L12"><a href="#L12">12</a><code></code></span>
+<span class="source-line" id="L13"><a href="#L13">13</a><code>cleanup() {</code></span>
+<span class="source-line" id="L14"><a href="#L14">14</a><code>  if [[ -n &quot;${server_pid:-}&quot; ]] &amp;&amp; kill -0 &quot;${server_pid}&quot; 2&gt;/dev/null; then</code></span>
+<span class="source-line" id="L15"><a href="#L15">15</a><code>    kill &quot;${server_pid}&quot; 2&gt;/dev/null || true</code></span>
+<span class="source-line" id="L16"><a href="#L16">16</a><code>    wait &quot;${server_pid}&quot; 2&gt;/dev/null || true</code></span>
+<span class="source-line" id="L17"><a href="#L17">17</a><code>  fi</code></span>
+<span class="source-line" id="L18"><a href="#L18">18</a><code>}</code></span>
+<span class="source-line" id="L19"><a href="#L19">19</a><code>trap cleanup EXIT</code></span>
+<span class="source-line" id="L20"><a href="#L20">20</a><code></code></span>
+<span class="source-line" id="L21"><a href="#L21">21</a><code>run_e2e_case() {</code></span>
+<span class="source-line" id="L22"><a href="#L22">22</a><code>  local name=$1 pcap=$2 i</code></span>
+<span class="source-line" id="L23"><a href="#L23">23</a><code>  shift 2</code></span>
+<span class="source-line" id="L24"><a href="#L24">24</a><code>  SERVER_LOG=&quot;tests/runtime/${name}_server.log&quot;</code></span>
+<span class="source-line" id="L25"><a href="#L25">25</a><code>  CLIENT_LOG=&quot;tests/runtime/${name}_client.log&quot;</code></span>
+<span class="source-line" id="L26"><a href="#L26">26</a><code>  client_rc=0</code></span>
+<span class="source-line" id="L27"><a href="#L27">27</a><code>  server_rc=0</code></span>
+<span class="source-line" id="L28"><a href="#L28">28</a><code></code></span>
+<span class="source-line" id="L29"><a href="#L29">29</a><code>  # 在父进程先清空旧日志，避免重复运行时把上一次的监听标记误当成本次就绪</code></span>
+<span class="source-line" id="L30"><a href="#L30">30</a><code>  : &gt;&quot;${SERVER_LOG}&quot;</code></span>
+<span class="source-line" id="L31"><a href="#L31">31</a><code>  timeout 30s ./build/gateway-integrated-server \</code></span>
+<span class="source-line" id="L32"><a href="#L32">32</a><code>    --listen 127.0.0.1 --port &quot;${RDMA_PORT}&quot; --device &quot;${RDMA_DEVICE}&quot; \</code></span>
+<span class="source-line" id="L33"><a href="#L33">33</a><code>    --ib-port 1 --gid-index &quot;${RDMA_GID_INDEX}&quot; &gt;&quot;${SERVER_LOG}&quot; 2&gt;&amp;1 &amp;</code></span>
+<span class="source-line" id="L34"><a href="#L34">34</a><code>  server_pid=$!</code></span>
+<span class="source-line" id="L35"><a href="#L35">35</a><code></code></span>
+<span class="source-line" id="L36"><a href="#L36">36</a><code>  # 直接等进程报告 listen 成功，另开 TCP 探针会占去本次唯一的 accept</code></span>
+<span class="source-line" id="L37"><a href="#L37">37</a><code>  for ((i = 0; i &lt; 100; i++)); do</code></span>
+<span class="source-line" id="L38"><a href="#L38">38</a><code>    grep -Fxq &#x27;GATEWAY_E2E_LISTENING&#x27; &quot;${SERVER_LOG}&quot; &amp;&amp; break</code></span>
+<span class="source-line" id="L39"><a href="#L39">39</a><code>    kill -0 &quot;${server_pid}&quot; 2&gt;/dev/null || break</code></span>
+<span class="source-line" id="L40"><a href="#L40">40</a><code>    sleep 0.1</code></span>
+<span class="source-line" id="L41"><a href="#L41">41</a><code>  done</code></span>
+<span class="source-line" id="L42"><a href="#L42">42</a><code>  if ! grep -Fxq &#x27;GATEWAY_E2E_LISTENING&#x27; &quot;${SERVER_LOG}&quot;; then</code></span>
+<span class="source-line" id="L43"><a href="#L43">43</a><code>    cat &quot;${SERVER_LOG}&quot; &gt;&amp;2</code></span>
+<span class="source-line" id="L44"><a href="#L44">44</a><code>    return 1</code></span>
+<span class="source-line" id="L45"><a href="#L45">45</a><code>  fi</code></span>
+<span class="source-line" id="L46"><a href="#L46">46</a><code></code></span>
+<span class="source-line" id="L47"><a href="#L47">47</a><code>  timeout 30s ./build/gateway-integrated-client \</code></span>
+<span class="source-line" id="L48"><a href="#L48">48</a><code>    -l &quot;${GATEWAY_EAL_CORE:-0}&quot; -n 4 --no-pci --no-huge \</code></span>
+<span class="source-line" id="L49"><a href="#L49">49</a><code>    --file-prefix &quot;dpdk_rdma_gateway_${name}_$$&quot; --vdev &quot;net_pcap0,rx_pcap=${pcap}&quot; -- \</code></span>
+<span class="source-line" id="L50"><a href="#L50">50</a><code>    --expected-packets 64 --server 127.0.0.1 --port &quot;${RDMA_PORT}&quot; \</code></span>
+<span class="source-line" id="L51"><a href="#L51">51</a><code>    --device &quot;${RDMA_DEVICE}&quot; --ib-port 1 --gid-index &quot;${RDMA_GID_INDEX}&quot; &quot;$@&quot; \</code></span>
+<span class="source-line" id="L52"><a href="#L52">52</a><code>    &gt;&quot;${CLIENT_LOG}&quot; 2&gt;&amp;1 || client_rc=$?</code></span>
+<span class="source-line" id="L53"><a href="#L53">53</a><code>  wait &quot;${server_pid}&quot; || server_rc=$?</code></span>
+<span class="source-line" id="L54"><a href="#L54">54</a><code>  server_pid=</code></span>
+<span class="source-line" id="L55"><a href="#L55">55</a><code>}</code></span>
+<span class="source-line" id="L56"><a href="#L56">56</a><code></code></span>
+<span class="source-line" id="L57"><a href="#L57">57</a><code>assert_e2e_delivery() {</code></span>
+<span class="source-line" id="L58"><a href="#L58">58</a><code>  if ((client_rc != 0 || server_rc != 0)); then</code></span>
+<span class="source-line" id="L59"><a href="#L59">59</a><code>    cat &quot;${SERVER_LOG}&quot; &quot;${CLIENT_LOG}&quot; &gt;&amp;2</code></span>
+<span class="source-line" id="L60"><a href="#L60">60</a><code>    return 1</code></span>
+<span class="source-line" id="L61"><a href="#L61">61</a><code>  fi</code></span>
+<span class="source-line" id="L62"><a href="#L62">62</a><code>  grep -Fxq &#x27;GATEWAY_E2E_SERVER_READY&#x27; &quot;${SERVER_LOG}&quot;</code></span>
+<span class="source-line" id="L63"><a href="#L63">63</a><code>  grep -Fxq &#x27;GATEWAY_E2E_REMOTE_RECORDS_PASS records=48 first=1 last=48 payload_bytes=1536 write_bytes=3456&#x27; &quot;${SERVER_LOG}&quot;</code></span>
+<span class="source-line" id="L64"><a href="#L64">64</a><code>  grep -q &#x27;GATEWAY_E2E_REMOTE_LAST_RECORD_PASS request_id=48 payload=GATEWAY_UDP_0062&#x27; &quot;${SERVER_LOG}&quot;</code></span>
+<span class="source-line" id="L65"><a href="#L65">65</a><code>  grep -Fxq &#x27;DPDK_RDMA_GATEWAY_PHASE4_SERVER_PASS&#x27; &quot;${SERVER_LOG}&quot;</code></span>
+<span class="source-line" id="L66"><a href="#L66">66</a><code>  grep -Fxq &#x27;cleanup=complete role=e2e_server result=pass&#x27; &quot;${SERVER_LOG}&quot;</code></span>
+<span class="source-line" id="L67"><a href="#L67">67</a><code>  grep -Fxq &#x27;GATEWAY_E2E_QP_RTS_PASS&#x27; &quot;${CLIENT_LOG}&quot;</code></span>
+<span class="source-line" id="L68"><a href="#L68">68</a><code>  grep -Fxq &#x27;GATEWAY_E2E_INGRESS_RESULT rx=64 udp=48 unsupported=16 staged=48 ring_full=0 slot_exhausted=0&#x27; &quot;${CLIENT_LOG}&quot;</code></span>
+<span class="source-line" id="L69"><a href="#L69">69</a><code>  grep -Fxq &#x27;GATEWAY_E2E_RDMA_RESULT dequeued=48 completed=48 payload_bytes=1536 write_bytes=3456 errors=0 active_slots=0&#x27; &quot;${CLIENT_LOG}&quot;</code></span>
+<span class="source-line" id="L70"><a href="#L70">70</a><code>  grep -Fxq &#x27;GATEWAY_E2E_REMOTE_ACK requests=48&#x27; &quot;${CLIENT_LOG}&quot;</code></span>
+<span class="source-line" id="L71"><a href="#L71">71</a><code>  grep -Fxq &#x27;DPDK_RDMA_GATEWAY_PHASE4_E2E_PASS&#x27; &quot;${CLIENT_LOG}&quot;</code></span>
+<span class="source-line" id="L72"><a href="#L72">72</a><code>  grep -Fxq &#x27;cleanup=complete role=e2e_client result=pass&#x27; &quot;${CLIENT_LOG}&quot;</code></span>
+<span class="source-line" id="L73"><a href="#L73">73</a><code>}</code></span>
+<span class="source-line" id="L74"><a href="#L74">74</a><code></code></span>
+<span class="source-line" id="L75"><a href="#L75">75</a><code>if [[ &quot;${BASH_SOURCE[0]}&quot; == &quot;$0&quot; ]]; then</code></span>
+<span class="source-line" id="L76"><a href="#L76">76</a><code>  gateway_check_rdma_env</code></span>
+<span class="source-line" id="L77"><a href="#L77">77</a><code>  python3 tools/gen_gateway_pcap.py tests/runtime/gateway_phase4.pcap 64</code></span>
+<span class="source-line" id="L78"><a href="#L78">78</a><code>  make integrated</code></span>
+<span class="source-line" id="L79"><a href="#L79">79</a><code>  run_e2e_case phase4 tests/runtime/gateway_phase4.pcap</code></span>
+<span class="source-line" id="L80"><a href="#L80">80</a><code>  assert_e2e_delivery</code></span>
+<span class="source-line" id="L81"><a href="#L81">81</a><code>  echo &#x27;DPDK_RDMA_GATEWAY_PHASE4_E2E_PASS&#x27;</code></span>
+<span class="source-line" id="L82"><a href="#L82">82</a><code>  echo &#x27;PASS: DPDK-RDMA gateway Phase 4 integrated pcap-to-RDMA path&#x27;</code></span>
+<span class="source-line" id="L83"><a href="#L83">83</a><code>  echo &#x27;script_summary name=phase4_e2e_test status=pass&#x27;</code></span>
+<span class="source-line" id="L84"><a href="#L84">84</a><code>fi</code></span></pre></main></body></html>

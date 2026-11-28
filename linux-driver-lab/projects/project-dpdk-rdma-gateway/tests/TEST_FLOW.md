@@ -41,6 +41,7 @@ make test
 3. 6 类非法 header/长度/opcode 被拒绝。
 4. SPSC ring 空、满和 256 request 回绕顺序正确。
 5. slot 非法重复 prepare 与 stale generation completion 被拒绝。
+6. 线上长度占 32 位，先检查原值，再存入本地 16 位字段。
 
 ## 5. Marker
 
@@ -48,6 +49,7 @@ make test
 GATEWAY_CONTRACT_LAYOUT_PASS request_size=32 wire_size=40 align=64
 GATEWAY_WIRE_ROUNDTRIP_PASS
 GATEWAY_WIRE_BOUNDARY_PASS cases=6
+GATEWAY_WIRE_PAYLOAD_LENGTH_PASS high_bits=rejected
 GATEWAY_RING_SPSC_PASS requests=256 full_empty_wrap=pass
 GATEWAY_SLOT_LIFECYCLE_PASS stale_completion=blocked generation=2
 DPDK_RDMA_GATEWAY_PHASE1_CONTRACT_PASS
@@ -154,30 +156,31 @@ SUDO_PASSWORD='<password>' GATEWAY_PREPARE_RXE=1 make test-phase4
 
 `tests/rdma_test_env.sh` 将执行 `modprobe rdma_rxe`、为 `ens34` 配置 `fe80::34/64`、重建 `rxe0`，并轮询确认 `GID[1]`。可通过 `GATEWAY_RDMA_NETDEV`、`GATEWAY_RDMA_GID_ADDR`、`RDMA_DEVICE` 和 `RDMA_GID_INDEX` 覆盖。密码只通过环境传入，不写入仓库。
 
-## 11. Phase 4 integrated path
+## 11. 综合路径与批量对照
 
-单阶段执行：
+在 Linux 上安装 DPDK 和 libibverbs 开发包后，先跑两个无需 RDMA 设备的测试。worker 测试固定停机时序，另一个测试通过模拟 provider 向正式 worker 和后端送入各种完成结果。
 
 ```bash
+make test-worker
+```
+
+准备好已有的 RXE 设备与对应 GID 后，设置本机实际值。常规 Phase 4 保留并发收发，Phase 5 使用相同输入做可重复的批大小对照。
+
+```bash
+export RDMA_DEVICE=gwac_rxe RDMA_GID_INDEX=1 GATEWAY_RDMA_GID_ADDR=fe80::34
 make test-phase4
+make test-phase5
 ```
 
-脚本生成 64 包 pcap，启动 integrated server，再在同一 client 进程中启动 DPDK producer 与 RDMA worker。关键结果：
+64 包中有 48 个 UDP 请求。每种正常模式均核对 1536 字节 payload、3456 字节 WRITE、零错误、零占用槽，以及 server 逐条验证后的回执。Phase 5 预填输入，使批上限为 1 时得到 48 个 CQE，上限为 7 时得到 7 个 CQE，其中最后一批有 6 条。另一组输入仅改变第 2 条的内容，用于验证本地写完后，server 仍能拒绝错误内容。
 
-```text
-GATEWAY_E2E_INGRESS_RESULT rx=64 udp=48 unsupported=16 staged=48 ring_full=0 slot_exhausted=0
-GATEWAY_E2E_RDMA_RESULT dequeued=48 completed=48 payload_bytes=1536 write_bytes=3456 errors=0 active_slots=0
-GATEWAY_E2E_REMOTE_LAST_RECORD_PASS request_id=48 payload=GATEWAY_UDP_0062
-DPDK_RDMA_GATEWAY_PHASE4_E2E_PASS
-```
-
-阶段收口 clean regression：
+完整回归从干净构建开始，默认只检查已有 RXE 设备：
 
 ```bash
 make clean
-SUDO_PASSWORD='<password>' GATEWAY_PREPARE_RXE=1 make test-all
+make test-all
 ```
 
 联合回归最终 marker：`DPDK_RDMA_GATEWAY_CURRENT_ENV_COMPLETE`。
 
-完整记录见 `TEST_RECORD_20260713_PHASE4_E2E.md`。
+单记录历史基线见 `TEST_RECORD_20260713_PHASE4_E2E.md`。当前的设备、命令、正负例和限制见[批量 RXE 验收记录](TEST_RECORD_20261128_BATCH_RXE.md)。

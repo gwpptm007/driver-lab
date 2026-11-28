@@ -66,7 +66,8 @@ int main(int argc, char **argv)
         goto out;
     }
 
-    context = calloc(1, sizeof(*context));
+    /* 每个 staging 槽按 64 字节对齐，整块上下文也要从满足该对齐的位置开始 */
+    context = aligned_alloc(_Alignof(struct gateway_ingress_context), sizeof(*context));
     pool = rte_pktmbuf_pool_create("gateway_ingress_pool", GATEWAY_NB_MBUF,
                                    GATEWAY_MBUF_CACHE, 0,
                                    RTE_MBUF_DEFAULT_BUF_SIZE, rte_socket_id());

@@ -62,6 +62,6 @@ mbuf (ingress-private)
 
 ## 当前可证明的端到端结果
 
-Phase 4 的 48 条 UDP request 由一个 producer、一个 worker 依序完成 RC WRITE；所有 CQE 成功，worker drain 后 active slots 为零，server 验证最后 remote record。这证明函数组合正确和局部生命周期可闭合。
+集成测试由一个 producer 和一个 worker 传递 48 条 UDP 请求。worker 每确认一个成功的批尾 CQE，就归还这批请求的本地槽。结束时 active slots 为零，服务端分别核对远端槽 0 到 47 的内容。
 
 它尚未证明多 worker、多个 QP、乱序 completion、远端多 record、故障恢复或真实硬件性能；这些属于后续的显式扩展，不应被文档偷换为“已经支持”。

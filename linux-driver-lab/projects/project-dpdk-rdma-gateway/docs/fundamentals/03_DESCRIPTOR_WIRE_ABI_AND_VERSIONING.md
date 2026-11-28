@@ -27,7 +27,7 @@
 6. payload length 是否在 `1..GATEWAY_MAX_PAYLOAD`；
 7. 整个 record 长度是否不越界。
 
-这些规则使协议错误成为显式错误码，而不是远端内存解释错误。Phase 1 已覆盖 6 类负向 case；新增字段或 opcode 时必须增加对应 case。
+header 解码器检查前六项，调用方负责确保后续读取的 payload 落在实际记录区域内。Phase 1 除原有负例外，还覆盖 32 位线上长度高位非零、截成 16 位后看似合法的情况。
 
 ## version 不是装饰字段
 
@@ -40,7 +40,7 @@
 | 增加 opcode | 旧 peer 明确返回 unsupported，不当成 WRITE |
 | 改变 payload 语义 | 把内容协议单独版本化，不污染传输 header |
 
-当前项目没有控制面 capability negotiation；因此本阶段正确的行为是严格拒绝不支持的 version，而不是“尽量猜测”。
+集成模式在 TCP 握手时核对批布局版本、槽数与步长。每个槽里的记录仍使用 wire v1，解码端会拒绝未知版本，并在缩窄长度字段前检查 32 位原值。
 
 ## `request_id`、generation 与幂等性
 
@@ -51,7 +51,7 @@
 
 ## 远端 record 与应用确认
 
-当前 remote record 是单一验证区域。server 通过 TCP `WRITE_DONE` 测试 token 在 client CQE 后读取/解码它。该 token 只服务测试同步；生产协议仍需定义 record ownership、commit marker、checksum、持久化与应用 ack。
+Phase 3 的单条 WRITE 用一个远端区域和 `WRITE_DONE` 做读回同步。集成模式把固定表分成 64 个独立的记录槽，服务端收到结束消息后逐条读取并核对本次写入。连续运行时还需要协议通知客户端哪些槽已可复用。
 
 ## 扩展检查表
 

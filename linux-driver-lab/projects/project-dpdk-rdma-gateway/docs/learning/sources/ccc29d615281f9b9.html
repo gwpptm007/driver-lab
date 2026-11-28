@@ -3,75 +3,105 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c · 源码</title><link rel="stylesheet" href="../../../../learning-tools/reader.css">
 </head><body class="source-page"><header><a href="../index.html">返回学习页</a>
-<h1>linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c</h1><p>当前源码快照 · SHA256 5c33ded2d6300c6b34950123644768f7af7c0e7aa43525e06c78d6cd28593b3f</p></header>
+<h1>linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c</h1><p>当前源码快照 · SHA256 b85781ef7c04be93703ebc4fc0162883822d0a9446354206d385dc1635a13c45</p></header>
 <main><pre class="source-list"><span class="source-line" id="L1"><a href="#L1">1</a><code>#include &quot;gateway_rdma_worker.h&quot;</code></span>
 <span class="source-line" id="L2"><a href="#L2">2</a><code></code></span>
 <span class="source-line" id="L3"><a href="#L3">3</a><code>#include &lt;errno.h&gt;</code></span>
 <span class="source-line" id="L4"><a href="#L4">4</a><code>#include &lt;sched.h&gt;</code></span>
-<span class="source-line" id="L5"><a href="#L5">5</a><code>#include &lt;string.h&gt;</code></span>
-<span class="source-line" id="L6"><a href="#L6">6</a><code></code></span>
-<span class="source-line" id="L7"><a href="#L7">7</a><code>void gateway_rdma_worker_init(struct gateway_rdma_worker *worker,</code></span>
-<span class="source-line" id="L8"><a href="#L8">8</a><code>                              struct gateway_ingress_context *ingress,</code></span>
-<span class="source-line" id="L9"><a href="#L9">9</a><code>                              struct gateway_rdma_backend *backend)</code></span>
-<span class="source-line" id="L10"><a href="#L10">10</a><code>{</code></span>
-<span class="source-line" id="L11"><a href="#L11">11</a><code>    memset(worker, 0, sizeof(*worker));</code></span>
-<span class="source-line" id="L12"><a href="#L12">12</a><code>    worker-&gt;ingress = ingress;</code></span>
-<span class="source-line" id="L13"><a href="#L13">13</a><code>    worker-&gt;backend = backend;</code></span>
-<span class="source-line" id="L14"><a href="#L14">14</a><code>    atomic_init(&amp;worker-&gt;stop, 0);</code></span>
-<span class="source-line" id="L15"><a href="#L15">15</a><code>}</code></span>
-<span class="source-line" id="L16"><a href="#L16">16</a><code></code></span>
-<span class="source-line" id="L17"><a href="#L17">17</a><code>void gateway_rdma_worker_stop(struct gateway_rdma_worker *worker)</code></span>
-<span class="source-line" id="L18"><a href="#L18">18</a><code>{</code></span>
-<span class="source-line" id="L19"><a href="#L19">19</a><code>    /* release 与 worker acquire 配对，发布 producer 已结束的事实。 */</code></span>
-<span class="source-line" id="L20"><a href="#L20">20</a><code>    atomic_store_explicit(&amp;worker-&gt;stop, 1, memory_order_release);</code></span>
-<span class="source-line" id="L21"><a href="#L21">21</a><code>}</code></span>
-<span class="source-line" id="L22"><a href="#L22">22</a><code></code></span>
-<span class="source-line" id="L23"><a href="#L23">23</a><code>/*</code></span>
-<span class="source-line" id="L24"><a href="#L24">24</a><code> * 借用主线程的资源，join 后才能释放</code></span>
-<span class="source-line" id="L25"><a href="#L25">25</a><code> * 每次 WRITE 都等 CQE，不并行发送，也不自动重试</code></span>
-<span class="source-line" id="L26"><a href="#L26">26</a><code> */</code></span>
-<span class="source-line" id="L27"><a href="#L27">27</a><code>void *gateway_rdma_worker_run(void *argument)</code></span>
+<span class="source-line" id="L5"><a href="#L5">5</a><code>#include &lt;stdio.h&gt;</code></span>
+<span class="source-line" id="L6"><a href="#L6">6</a><code>#include &lt;string.h&gt;</code></span>
+<span class="source-line" id="L7"><a href="#L7">7</a><code></code></span>
+<span class="source-line" id="L8"><a href="#L8">8</a><code>void gateway_rdma_worker_init(struct gateway_rdma_worker *worker,</code></span>
+<span class="source-line" id="L9"><a href="#L9">9</a><code>                              struct gateway_ingress_context *ingress,</code></span>
+<span class="source-line" id="L10"><a href="#L10">10</a><code>                              struct gateway_rdma_backend *backend)</code></span>
+<span class="source-line" id="L11"><a href="#L11">11</a><code>{</code></span>
+<span class="source-line" id="L12"><a href="#L12">12</a><code>    memset(worker, 0, sizeof(*worker));</code></span>
+<span class="source-line" id="L13"><a href="#L13">13</a><code>    worker-&gt;ingress = ingress;</code></span>
+<span class="source-line" id="L14"><a href="#L14">14</a><code>    worker-&gt;backend = backend;</code></span>
+<span class="source-line" id="L15"><a href="#L15">15</a><code>    worker-&gt;batch_limit = GATEWAY_RDMA_BATCH_MAX;</code></span>
+<span class="source-line" id="L16"><a href="#L16">16</a><code>    atomic_init(&amp;worker-&gt;stop, 0);</code></span>
+<span class="source-line" id="L17"><a href="#L17">17</a><code>}</code></span>
+<span class="source-line" id="L18"><a href="#L18">18</a><code></code></span>
+<span class="source-line" id="L19"><a href="#L19">19</a><code>int gateway_rdma_worker_set_batch_limit(struct gateway_rdma_worker *worker, size_t limit)</code></span>
+<span class="source-line" id="L20"><a href="#L20">20</a><code>{</code></span>
+<span class="source-line" id="L21"><a href="#L21">21</a><code>    if (limit == 0 || limit &gt; GATEWAY_RDMA_BATCH_MAX)</code></span>
+<span class="source-line" id="L22"><a href="#L22">22</a><code>        return -EINVAL;</code></span>
+<span class="source-line" id="L23"><a href="#L23">23</a><code>    worker-&gt;batch_limit = limit;</code></span>
+<span class="source-line" id="L24"><a href="#L24">24</a><code>    return 0;</code></span>
+<span class="source-line" id="L25"><a href="#L25">25</a><code>}</code></span>
+<span class="source-line" id="L26"><a href="#L26">26</a><code></code></span>
+<span class="source-line" id="L27"><a href="#L27">27</a><code>void gateway_rdma_worker_stop(struct gateway_rdma_worker *worker)</code></span>
 <span class="source-line" id="L28"><a href="#L28">28</a><code>{</code></span>
-<span class="source-line" id="L29"><a href="#L29">29</a><code>    struct gateway_rdma_worker *worker = argument;</code></span>
-<span class="source-line" id="L30"><a href="#L30">30</a><code></code></span>
-<span class="source-line" id="L31"><a href="#L31">31</a><code>    for (;;) {</code></span>
-<span class="source-line" id="L32"><a href="#L32">32</a><code>        struct gateway_request request;</code></span>
-<span class="source-line" id="L33"><a href="#L33">33</a><code>        int ret = gateway_ring_dequeue(&amp;worker-&gt;ingress-&gt;request_ring,</code></span>
-<span class="source-line" id="L34"><a href="#L34">34</a><code>                                       &amp;request);</code></span>
-<span class="source-line" id="L35"><a href="#L35">35</a><code></code></span>
-<span class="source-line" id="L36"><a href="#L36">36</a><code>        if (ret == -ENOENT) {</code></span>
-<span class="source-line" id="L37"><a href="#L37">37</a><code>            /*</code></span>
-<span class="source-line" id="L38"><a href="#L38">38</a><code>             * 读空后若刚好又入队并 stop，这里可能提前退出</code></span>
-<span class="source-line" id="L39"><a href="#L39">39</a><code>             * 待修复：看到 stop 后复查 ring，并补对应时序测试</code></span>
-<span class="source-line" id="L40"><a href="#L40">40</a><code>             */</code></span>
-<span class="source-line" id="L41"><a href="#L41">41</a><code>            if (atomic_load_explicit(&amp;worker-&gt;stop, memory_order_acquire))</code></span>
-<span class="source-line" id="L42"><a href="#L42">42</a><code>                break;</code></span>
-<span class="source-line" id="L43"><a href="#L43">43</a><code>            sched_yield();</code></span>
-<span class="source-line" id="L44"><a href="#L44">44</a><code>            continue;</code></span>
-<span class="source-line" id="L45"><a href="#L45">45</a><code>        }</code></span>
-<span class="source-line" id="L46"><a href="#L46">46</a><code>        if (ret != 0) {</code></span>
-<span class="source-line" id="L47"><a href="#L47">47</a><code>            worker-&gt;stats.errors++;</code></span>
-<span class="source-line" id="L48"><a href="#L48">48</a><code>            break;</code></span>
-<span class="source-line" id="L49"><a href="#L49">49</a><code>        }</code></span>
-<span class="source-line" id="L50"><a href="#L50">50</a><code></code></span>
-<span class="source-line" id="L51"><a href="#L51">51</a><code>        worker-&gt;stats.dequeued_requests++;</code></span>
-<span class="source-line" id="L52"><a href="#L52">52</a><code>        if (gateway_slot_mark_inflight(&amp;worker-&gt;ingress-&gt;slot_pool,</code></span>
-<span class="source-line" id="L53"><a href="#L53">53</a><code>                                       request.slot_id,</code></span>
-<span class="source-line" id="L54"><a href="#L54">54</a><code>                                       request.generation) != 0 ||</code></span>
-<span class="source-line" id="L55"><a href="#L55">55</a><code>            gateway_rdma_write_request(</code></span>
-<span class="source-line" id="L56"><a href="#L56">56</a><code>                worker-&gt;backend, &amp;request,</code></span>
-<span class="source-line" id="L57"><a href="#L57">57</a><code>                worker-&gt;ingress-&gt;staging[request.slot_id].payload) != 0 ||</code></span>
-<span class="source-line" id="L58"><a href="#L58">58</a><code>            gateway_slot_complete(&amp;worker-&gt;ingress-&gt;slot_pool,</code></span>
-<span class="source-line" id="L59"><a href="#L59">59</a><code>                                  request.slot_id,</code></span>
-<span class="source-line" id="L60"><a href="#L60">60</a><code>                                  request.generation) != 0) {</code></span>
-<span class="source-line" id="L61"><a href="#L61">61</a><code>            /* 失败时不假装完成，留给主线程报错和清理 */</code></span>
-<span class="source-line" id="L62"><a href="#L62">62</a><code>            worker-&gt;stats.errors++;</code></span>
-<span class="source-line" id="L63"><a href="#L63">63</a><code>            break;</code></span>
-<span class="source-line" id="L64"><a href="#L64">64</a><code>        }</code></span>
-<span class="source-line" id="L65"><a href="#L65">65</a><code>        worker-&gt;stats.completed_requests++;</code></span>
-<span class="source-line" id="L66"><a href="#L66">66</a><code>        worker-&gt;stats.payload_bytes += request.payload_len;</code></span>
-<span class="source-line" id="L67"><a href="#L67">67</a><code>        worker-&gt;stats.write_bytes += GATEWAY_WIRE_HEADER_SIZE +</code></span>
-<span class="source-line" id="L68"><a href="#L68">68</a><code>                                     request.payload_len;</code></span>
-<span class="source-line" id="L69"><a href="#L69">69</a><code>    }</code></span>
-<span class="source-line" id="L70"><a href="#L70">70</a><code>    return NULL;</code></span>
-<span class="source-line" id="L71"><a href="#L71">71</a><code>}</code></span></pre></main></body></html>
+<span class="source-line" id="L29"><a href="#L29">29</a><code>    /* 发布停止标记前已经入队的描述符，在 worker 复查队列时必须可见 */</code></span>
+<span class="source-line" id="L30"><a href="#L30">30</a><code>    atomic_store_explicit(&amp;worker-&gt;stop, 1, memory_order_release);</code></span>
+<span class="source-line" id="L31"><a href="#L31">31</a><code>}</code></span>
+<span class="source-line" id="L32"><a href="#L32">32</a><code></code></span>
+<span class="source-line" id="L33"><a href="#L33">33</a><code>/*</code></span>
+<span class="source-line" id="L34"><a href="#L34">34</a><code> * 每轮尽量取出队列中已经到达的请求，一条也能立即发送</code></span>
+<span class="source-line" id="L35"><a href="#L35">35</a><code> * 发送期间由 worker 独占 QP 和 CQ，主线程 join 后才能释放资源</code></span>
+<span class="source-line" id="L36"><a href="#L36">36</a><code> */</code></span>
+<span class="source-line" id="L37"><a href="#L37">37</a><code>void *gateway_rdma_worker_run(void *argument)</code></span>
+<span class="source-line" id="L38"><a href="#L38">38</a><code>{</code></span>
+<span class="source-line" id="L39"><a href="#L39">39</a><code>    struct gateway_rdma_worker *worker = argument;</code></span>
+<span class="source-line" id="L40"><a href="#L40">40</a><code>    struct gateway_request requests[GATEWAY_RDMA_BATCH_MAX];</code></span>
+<span class="source-line" id="L41"><a href="#L41">41</a><code>    int ret;</code></span>
+<span class="source-line" id="L42"><a href="#L42">42</a><code></code></span>
+<span class="source-line" id="L43"><a href="#L43">43</a><code>    for (;;) {</code></span>
+<span class="source-line" id="L44"><a href="#L44">44</a><code>        size_t count = 0;</code></span>
+<span class="source-line" id="L45"><a href="#L45">45</a><code></code></span>
+<span class="source-line" id="L46"><a href="#L46">46</a><code>        while (count &lt; worker-&gt;batch_limit) {</code></span>
+<span class="source-line" id="L47"><a href="#L47">47</a><code>            struct gateway_request *request = &amp;requests[count];</code></span>
+<span class="source-line" id="L48"><a href="#L48">48</a><code></code></span>
+<span class="source-line" id="L49"><a href="#L49">49</a><code>            ret = gateway_ring_dequeue(&amp;worker-&gt;ingress-&gt;request_ring, request);</code></span>
+<span class="source-line" id="L50"><a href="#L50">50</a><code>            if (ret == -ENOENT &amp;&amp; count != 0)</code></span>
+<span class="source-line" id="L51"><a href="#L51">51</a><code>                break;</code></span>
+<span class="source-line" id="L52"><a href="#L52">52</a><code>            if (ret == -ENOENT) {</code></span>
+<span class="source-line" id="L53"><a href="#L53">53</a><code>                if (!atomic_load_explicit(&amp;worker-&gt;stop, memory_order_acquire)) {</code></span>
+<span class="source-line" id="L54"><a href="#L54">54</a><code>                    sched_yield();</code></span>
+<span class="source-line" id="L55"><a href="#L55">55</a><code>                    continue;</code></span>
+<span class="source-line" id="L56"><a href="#L56">56</a><code>                }</code></span>
+<span class="source-line" id="L57"><a href="#L57">57</a><code>                /* 首次读空后可能恰好来了最后一笔，看到 stop 后再读空才可以退出 */</code></span>
+<span class="source-line" id="L58"><a href="#L58">58</a><code>                ret = gateway_ring_dequeue(&amp;worker-&gt;ingress-&gt;request_ring, request);</code></span>
+<span class="source-line" id="L59"><a href="#L59">59</a><code>                if (ret == -ENOENT)</code></span>
+<span class="source-line" id="L60"><a href="#L60">60</a><code>                    return NULL;</code></span>
+<span class="source-line" id="L61"><a href="#L61">61</a><code>            }</code></span>
+<span class="source-line" id="L62"><a href="#L62">62</a><code>            if (ret != 0)</code></span>
+<span class="source-line" id="L63"><a href="#L63">63</a><code>                goto failed;</code></span>
+<span class="source-line" id="L64"><a href="#L64">64</a><code>            worker-&gt;stats.dequeued_requests++;</code></span>
+<span class="source-line" id="L65"><a href="#L65">65</a><code>            ret = gateway_slot_mark_inflight(&amp;worker-&gt;ingress-&gt;slot_pool, request-&gt;slot_id, request-&gt;generation);</code></span>
+<span class="source-line" id="L66"><a href="#L66">66</a><code>            if (ret != 0)</code></span>
+<span class="source-line" id="L67"><a href="#L67">67</a><code>                goto failed;</code></span>
+<span class="source-line" id="L68"><a href="#L68">68</a><code>            if (worker-&gt;ingress-&gt;slot_pool.slots[request-&gt;slot_id].payload_len != request-&gt;payload_len) {</code></span>
+<span class="source-line" id="L69"><a href="#L69">69</a><code>                ret = -EMSGSIZE;</code></span>
+<span class="source-line" id="L70"><a href="#L70">70</a><code>                goto failed;</code></span>
+<span class="source-line" id="L71"><a href="#L71">71</a><code>            }</code></span>
+<span class="source-line" id="L72"><a href="#L72">72</a><code>            count++;</code></span>
+<span class="source-line" id="L73"><a href="#L73">73</a><code>        }</code></span>
+<span class="source-line" id="L74"><a href="#L74">74</a><code></code></span>
+<span class="source-line" id="L75"><a href="#L75">75</a><code>        ret = gateway_rdma_write_batch(worker-&gt;backend, requests, worker-&gt;ingress-&gt;staging, count);</code></span>
+<span class="source-line" id="L76"><a href="#L76">76</a><code>        if (ret != 0)</code></span>
+<span class="source-line" id="L77"><a href="#L77">77</a><code>            goto failed;</code></span>
+<span class="source-line" id="L78"><a href="#L78">78</a><code>        worker-&gt;stats.completed_batches++;</code></span>
+<span class="source-line" id="L79"><a href="#L79">79</a><code>        worker-&gt;stats.last_batch_size = count;</code></span>
+<span class="source-line" id="L80"><a href="#L80">80</a><code>        if (worker-&gt;stats.max_batch_size &lt; count)</code></span>
+<span class="source-line" id="L81"><a href="#L81">81</a><code>            worker-&gt;stats.max_batch_size = count;</code></span>
+<span class="source-line" id="L82"><a href="#L82">82</a><code></code></span>
+<span class="source-line" id="L83"><a href="#L83">83</a><code>        /* 只有收到本批尾项的成功通知，才逐个归还这次使用的 staging 槽 */</code></span>
+<span class="source-line" id="L84"><a href="#L84">84</a><code>        for (size_t i = 0; i &lt; count; i++) {</code></span>
+<span class="source-line" id="L85"><a href="#L85">85</a><code>            const struct gateway_request *request = &amp;requests[i];</code></span>
+<span class="source-line" id="L86"><a href="#L86">86</a><code></code></span>
+<span class="source-line" id="L87"><a href="#L87">87</a><code>            ret = gateway_slot_complete(&amp;worker-&gt;ingress-&gt;slot_pool, request-&gt;slot_id, request-&gt;generation);</code></span>
+<span class="source-line" id="L88"><a href="#L88">88</a><code>            if (ret != 0)</code></span>
+<span class="source-line" id="L89"><a href="#L89">89</a><code>                goto failed;</code></span>
+<span class="source-line" id="L90"><a href="#L90">90</a><code>            worker-&gt;stats.completed_requests++;</code></span>
+<span class="source-line" id="L91"><a href="#L91">91</a><code>            worker-&gt;stats.payload_bytes += request-&gt;payload_len;</code></span>
+<span class="source-line" id="L92"><a href="#L92">92</a><code>            worker-&gt;stats.write_bytes += GATEWAY_WIRE_HEADER_SIZE + request-&gt;payload_len;</code></span>
+<span class="source-line" id="L93"><a href="#L93">93</a><code>        }</code></span>
+<span class="source-line" id="L94"><a href="#L94">94</a><code>    }</code></span>
+<span class="source-line" id="L95"><a href="#L95">95</a><code></code></span>
+<span class="source-line" id="L96"><a href="#L96">96</a><code>failed:</code></span>
+<span class="source-line" id="L97"><a href="#L97">97</a><code>    /* 失败批次的槽保留现场，主线程收尾时会同时看到错误计数和未归还的槽 */</code></span>
+<span class="source-line" id="L98"><a href="#L98">98</a><code>    worker-&gt;stats.errors++;</code></span>
+<span class="source-line" id="L99"><a href="#L99">99</a><code>    fprintf(stderr, &quot;gateway RDMA worker stopped rc=%d\n&quot;, ret);</code></span>
+<span class="source-line" id="L100"><a href="#L100">100</a><code>    return NULL;</code></span>
+<span class="source-line" id="L101"><a href="#L101">101</a><code>}</code></span></pre></main></body></html>

@@ -88,7 +88,7 @@ flowchart LR
     L --> G[36..39 generation]
 ```
 
-decoder 在访问数据面前拒绝错误 magic、version、header length、reserved、opcode、payload length 和短 buffer。Phase 1 用 6 个负向 case 验证这些边界。
+解码器先按线上的 32 位宽度读取 payload 长度，确认不超过 2048 后才存入 16 位本地字段。契约测试同时覆盖长度 0、上限、超出上限，以及高 16 位非零但低位看似合法的输入。
 
 ## 5. Slot 生命周期
 
@@ -263,7 +263,7 @@ remote_addr + 40  : UDP/staging payload, payload_len bytes
 
 - RXE/Soft-RoCE 证明 verbs 语义和工程流程，不代表 RNIC DMA/PCIe 性能。
 - Phase 3 client 使用构造的 staging payload，尚未直接消费 Phase 2 pcap request ring。
-- 每次只有一个 signaled WRITE；batch WR 与 selective signaling 留到 Phase 5。
+- Phase 3 的独立程序保留单条 signaled WRITE，用于单独检查建链、写入与回收。综合程序的批处理见下一节。
 
 ## 11. Phase 4：DPDK 到 RDMA 端到端集成
 
@@ -277,9 +277,9 @@ flowchart LR
     RX -->|16 ICMP| DROP[unsupported]
     R -->|dequeue acquire| W[RDMA worker pthread]
     W --> ENC[wire header + payload]
-    ENC --> QP[RC QP / signaled WRITE]
-    QP --> RM[server remote MR]
-    QP --> CQ[client CQE]
+    ENC --> QP[同一 RC QP / 链式 WRITE]
+    QP --> RM[远端 MR 每条占一个槽]
+    QP --> CQ[本批最后一个 WRITE 的 CQE]
     CQ -->|generation match| FREE[slot FREE]
 ```
 
@@ -295,15 +295,15 @@ sequenceDiagram
     D->>S: enqueue descriptor (release)
     W->>S: dequeue descriptor (acquire)
     W->>S: READY -> INFLIGHT
-    W->>Q: post signaled RDMA WRITE
-    Q-->>W: IBV_WC_SUCCESS
+    W->>Q: 每批最多 8 个 WRITE，仅尾项请求通知
+    Q-->>W: 核对批尾 WR ID、WRITE 类型和成功状态
     W->>S: complete matching generation, INFLIGHT -> FREE
     D->>W: stop=true (release)
-    W->>S: continue until ring empty
+    W->>S: acquire 观察到 stop 后再次检查 ring
     W-->>D: join after drain
 ```
 
-`stop=true` 只表示不会再发布新 request，不表示 worker 可以立即退出。worker 必须同时观察到 stop 和 ring empty 才结束；主线程 `pthread_join()` 返回后，才可以断开 QP 并销毁 staging/ring。这个 drain 协议避免进程收尾时遗失已发布 descriptor。
+主线程在最后一次入队后用 release 发布 stop。worker 第一次读空时，生产者仍可能插入尾项。因此它以 acquire 看到 stop 后再查 ring，取到尾项就继续处理，再次读空才结束。主线程在 join 后检查完成数、错误数和槽状态，再拆 QP 和 MR。
 
 ### 11.2 守恒关系
 
@@ -317,7 +317,7 @@ write_bytes = 48 * (40 + 32) = 3456
 active_slots(after drain) = 0
 ```
 
-server remote MR 只有一个 record 区域。RC QP 保序，client 在每个 signaled WRITE 得到成功 CQE 后再发下一个，所以 batch 结束后 server 应看到最后一条 request 48，payload 为 `GATEWAY_UDP_0062`。这验证了最终远端内容，但不是多槽远端队列或持久化协议。
+综合程序建链前约定 64 个远端槽，每槽 2088 字节，可容纳 40 字节头和最多 2048 字节 payload。第一个请求写槽 0，此后按提交顺序分配，直到会话结束都不覆盖早先的记录。示例中每次 WRITE 实际只传 72 字节。server 收到本轮写完的控制消息后，按输入样本独立计算每条记录应有的 ID 和内容，逐槽比对。客户端收到 server 的确认后才报告端到端成功。
 
 ### 11.3 错误传播与回收
 
@@ -334,12 +334,12 @@ stateDiagram-v2
 ```
 
 - ring 满时 producer 撤销 READY slot，不发布半成品 descriptor。
-- WRITE 或 CQE 失败时 worker 增加 error 计数并停止正常验收，slot 不会被错误 generation 释放。
+- 批尾成功 CQE 覆盖同一个 RC 发送队列中该批之前的 WRITE。worker 按保存的 slot 和 generation 逐个回收。提交链中途失败时，前几条可能已经在途，所以停止使用该后端，保留发送内存直到拆除 QP。
 - 正常结束必须同时满足 `errors=0`、`completed=48`、`active_slots=0`。
 
 ### 11.4 当前环境边界
 
 - DPDK pcap PMD 没有真实 NIC RX queue、RSS、DMA 和 PCIe 压力。
 - RXE/Soft-RoCE 没有真实 RNIC doorbell、WQE cache 和 NUMA 路径。
-- 当前每个 request 都是 signaled WR，便于证明 slot 回收正确；batch WR 和 selective signaling 属于后续性能扩展。
+- worker 同时最多持有一个在途批。远端表写满后拒绝继续提交，持续服务需要另行设计消费确认与槽位复用。
 - Phase 1-4 已构成可解释、可回归的功能 capstone，状态为 `DPDK_RDMA_GATEWAY_CURRENT_ENV_COMPLETE`。

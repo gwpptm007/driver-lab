@@ -10,7 +10,7 @@
 | Phase 2 | DPDK 包何时脱离 mbuf 生命周期？ | `gateway_ingress.*`、pcap 解析测试 |
 | Phase 3 | RDMA WRITE 的本地/远端内存如何受控？ | `gateway_rdma_backend.*`、RXE RC/MR 验证 |
 | Phase 4 | 两段路径如何闭合并安全停止？ | `gateway_rdma_worker.*`、端到端 64/48 计数 |
-| Phase 5（规划） | 如何批量化且不丢完成归属？ | batch、CQ 策略、背压和 drain 验收 |
+| Phase 5（有界批量） | 如何批量化且不丢完成归属？ | 一批最多 8 个 WRITE、批尾 CQE、停止复查、远端逐槽验证 |
 | Phase 6（规划） | 如何在真实设备上观察和恢复？ | eBPF/指标、硬件矩阵、错误场景 |
 
 入口架构说明在 [`ARCHITECTURE.md`](../ARCHITECTURE.md)，实际实验命令和预期结果在 [`tests/TEST_FLOW.md`](../../tests/TEST_FLOW.md)。
@@ -42,7 +42,7 @@
 
 ### 批量 WR 与 selective signaling
 
-先引入 batch 元数据、outstanding 上限、signaled 边界与失败覆盖规则，再更改 poll 策略。验收标准必须包含关闭时所有 slot 的可解释结果。
+当前实现只允许一批在途，保留描述符直到尾项完成，再整体回收。若扩展为多批并发，需要用每批尾项的标识找到正确的描述符数组，并核算已经占用的 SQ 空间。
 
 ### 真正零拷贝
 

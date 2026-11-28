@@ -62,7 +62,10 @@ static int run_client(const struct rdma_cs_options *options)
 
 out:
     rdma_cs_close_fd(fd);
-    gateway_rdma_backend_destroy(&backend);
+    if (gateway_rdma_backend_destroy(&backend) != 0) {
+        puts("cleanup=failed role=client result=fail");
+        return EXIT_FAILURE;
+    }
     printf("cleanup=complete role=client result=%s\n",
            rc == EXIT_SUCCESS ? "pass" : "fail");
     return rc;
