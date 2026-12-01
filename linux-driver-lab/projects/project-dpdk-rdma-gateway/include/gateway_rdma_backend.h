@@ -16,7 +16,7 @@ struct gateway_rdma_backend {
     struct rdma_cs_metadata local;
     struct rdma_cs_metadata remote;
     enum rdma_cs_role role;
-    /* 每批从本地表头准备数据，远端槽只向前分配，直到会话结束 */
+    /* 每批从本地表头准备数据，远端游标只在接收方核验整窗后才允许回到表头 */
     uint8_t *batch_buf;
     struct ibv_mr *batch_mr;
     size_t next_remote_slot;

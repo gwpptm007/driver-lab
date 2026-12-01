@@ -10,7 +10,7 @@
 
 DPDK-RDMA 综合 capstone：使用 DPDK 完成网络前端收包、解析和分类，通过有界 staging/ring 契约把请求交给 RDMA 后端，最终以 one-sided WRITE 写入远端服务内存。
 
-当前阶段包含 Phase 1–4 软件路径和 Phase 5 的有界批量 WRITE。真实 RNIC 性能、持续运行时的远端槽位复用及背压调优仍在路线图中。
+当前阶段包含 Phase 1–4 软件路径、Phase 5 有界批量 WRITE 和 64 槽窗口背压。单个 RC 会话能多次复用同一张远端表，接收方逐条校验并归还整窗后，发送方才继续覆盖槽位。
 
 ## 当前完成
 
@@ -42,6 +42,7 @@ make test-phase2
 make test-phase3
 make test-phase4
 make test-phase5
+make test-stream
 make test-all
 ```
 
@@ -53,6 +54,7 @@ DPDK_RDMA_GATEWAY_PHASE2_INGRESS_PASS
 DPDK_RDMA_GATEWAY_PHASE3_RDMA_PASS
 DPDK_RDMA_GATEWAY_PHASE4_E2E_PASS
 DPDK_RDMA_GATEWAY_PHASE5_BATCH_PASS
+DPDK_RDMA_GATEWAY_STREAM_CREDIT_PASS
 DPDK_RDMA_GATEWAY_CURRENT_ENV_COMPLETE
 ```
 
@@ -68,4 +70,4 @@ Phase 2 实测记录见 `tests/TEST_RECORD_20260713_PHASE2_INGRESS.md`。
 
 Phase 3 实测记录见 `tests/TEST_RECORD_20260713_PHASE3_RDMA.md`。
 
-Phase 4 单记录基线见 `tests/TEST_RECORD_20260713_PHASE4_E2E.md`。当前实现的运行命令、逐条核验结果及硬件限制见[批量 RXE 验收记录](tests/TEST_RECORD_20261128_BATCH_RXE.md)。
+Phase 4 单记录基线见 `tests/TEST_RECORD_20260713_PHASE4_E2E.md`。固定 64 帧的旧入口与批大小对照见[批量 RXE 验收记录](tests/TEST_RECORD_20261128_BATCH_RXE.md)。变长夹具中的窗口归还、慢接收与损坏记录拒绝见[持续流 RXE 验收记录](tests/TEST_RECORD_20261201_STREAM_RXE.md)。

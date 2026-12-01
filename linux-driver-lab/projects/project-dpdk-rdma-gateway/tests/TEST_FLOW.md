@@ -158,7 +158,7 @@ SUDO_PASSWORD='<password>' GATEWAY_PREPARE_RXE=1 make test-phase4
 
 ## 11. 综合路径与批量对照
 
-在 Linux 上安装 DPDK 和 libibverbs 开发包后，先跑两个无需 RDMA 设备的测试。worker 测试固定停机时序，另一个测试通过模拟 provider 向正式 worker 和后端送入各种完成结果。
+在 Linux 上安装 DPDK 和 libibverbs 开发包后，可以先检验停机时序、模拟 provider 的完成结果及 socketpair 上的窗口回执。这三项无需 RDMA 设备。
 
 ```bash
 make test-worker
@@ -170,6 +170,7 @@ make test-worker
 export RDMA_DEVICE=gwac_rxe RDMA_GID_INDEX=1 GATEWAY_RDMA_GID_ADDR=fe80::34
 make test-phase4
 make test-phase5
+make test-stream
 ```
 
 64 包中有 48 个 UDP 请求。每种正常模式均核对 1536 字节 payload、3456 字节 WRITE、零错误、零占用槽，以及 server 逐条验证后的回执。Phase 5 预填输入，使批上限为 1 时得到 48 个 CQE，上限为 7 时得到 7 个 CQE，其中最后一批有 6 条。另一组输入仅改变第 2 条的内容，用于验证本地写完后，server 仍能拒绝错误内容。
@@ -183,4 +184,6 @@ make test-all
 
 联合回归最终 marker：`DPDK_RDMA_GATEWAY_CURRENT_ENV_COMPLETE`。
 
-单记录历史基线见 `TEST_RECORD_20260713_PHASE4_E2E.md`。当前的设备、命令、正负例和限制见[批量 RXE 验收记录](TEST_RECORD_20261128_BATCH_RXE.md)。
+单记录历史基线见 `TEST_RECORD_20260713_PHASE4_E2E.md`。固定输入的批量对照见[批量 RXE 验收记录](TEST_RECORD_20261128_BATCH_RXE.md)。
+
+`make test-stream` 复用两个进程和同一组 RXE 参数。慢接收用例输入 188 帧，短尾窗有 13 条，检查两次等待与恢复及最后零欠账。256 帧用例覆盖正好填满最后一窗的情况。损坏第 130 条时，只有前两窗能得到归还。实测见[持续流 RXE 验收记录](TEST_RECORD_20261201_STREAM_RXE.md)。

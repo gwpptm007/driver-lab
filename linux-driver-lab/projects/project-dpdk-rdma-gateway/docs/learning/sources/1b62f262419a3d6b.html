@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>linux-driver-lab/projects/project-dpdk-rdma-gateway/app/gateway_integrated_server.c · 源码</title><link rel="stylesheet" href="../../../../learning-tools/reader.css">
+</head><body class="source-page"><header><a href="../index.html">返回学习页</a>
+<h1>linux-driver-lab/projects/project-dpdk-rdma-gateway/app/gateway_integrated_server.c</h1><p>当前源码快照 · SHA256 6d8fe7d3e58ccb106a3b66c7447209dc1d9cac6acf349411205f58a912b8a248</p></header>
+<main><pre class="source-list"><span class="source-line" id="L1"><a href="#L1">1</a><code>#define _POSIX_C_SOURCE 200809L</code></span>
+<span class="source-line" id="L2"><a href="#L2">2</a><code>#include &quot;gateway_rdma_backend.h&quot;</code></span>
+<span class="source-line" id="L3"><a href="#L3">3</a><code>#include &quot;gateway_stream.h&quot;</code></span>
+<span class="source-line" id="L4"><a href="#L4">4</a><code></code></span>
+<span class="source-line" id="L5"><a href="#L5">5</a><code>#include &lt;errno.h&gt;</code></span>
+<span class="source-line" id="L6"><a href="#L6">6</a><code>#include &lt;inttypes.h&gt;</code></span>
+<span class="source-line" id="L7"><a href="#L7">7</a><code>#include &lt;signal.h&gt;</code></span>
+<span class="source-line" id="L8"><a href="#L8">8</a><code>#include &lt;stdio.h&gt;</code></span>
+<span class="source-line" id="L9"><a href="#L9">9</a><code>#include &lt;stdlib.h&gt;</code></span>
+<span class="source-line" id="L10"><a href="#L10">10</a><code>#include &lt;string.h&gt;</code></span>
+<span class="source-line" id="L11"><a href="#L11">11</a><code>#include &lt;time.h&gt;</code></span>
+<span class="source-line" id="L12"><a href="#L12">12</a><code></code></span>
+<span class="source-line" id="L13"><a href="#L13">13</a><code>#define LEGACY_FIXTURE_REQUESTS 48U</code></span>
+<span class="source-line" id="L14"><a href="#L14">14</a><code>#define FIXTURE_PAYLOAD_LEN 32U</code></span>
+<span class="source-line" id="L15"><a href="#L15">15</a><code></code></span>
+<span class="source-line" id="L16"><a href="#L16">16</a><code>/* 从造包脚本约定的五元组计算预期值，这里只依赖包序号，无需信任客户端上报的内容 */</code></span>
+<span class="source-line" id="L17"><a href="#L17">17</a><code>static uint64_t fixture_flow_hash(uint32_t packet_index)</code></span>
+<span class="source-line" id="L18"><a href="#L18">18</a><code>{</code></span>
+<span class="source-line" id="L19"><a href="#L19">19</a><code>    uint16_t src_port = (uint16_t)(10000U + packet_index);</code></span>
+<span class="source-line" id="L20"><a href="#L20">20</a><code>    uint8_t tuple[] = {</code></span>
+<span class="source-line" id="L21"><a href="#L21">21</a><code>        10, 1, 0, (uint8_t)(packet_index % 200 + 1), 10, 20, 0, 1,</code></span>
+<span class="source-line" id="L22"><a href="#L22">22</a><code>        (uint8_t)(src_port &gt;&gt; 8), (uint8_t)src_port, (uint8_t)(20000 &gt;&gt; 8), (uint8_t)20000, 17</code></span>
+<span class="source-line" id="L23"><a href="#L23">23</a><code>    };</code></span>
+<span class="source-line" id="L24"><a href="#L24">24</a><code>    uint64_t hash = 1469598103934665603ULL;</code></span>
+<span class="source-line" id="L25"><a href="#L25">25</a><code></code></span>
+<span class="source-line" id="L26"><a href="#L26">26</a><code>    for (size_t i = 0; i &lt; sizeof(tuple); i++) {</code></span>
+<span class="source-line" id="L27"><a href="#L27">27</a><code>        hash ^= tuple[i];</code></span>
+<span class="source-line" id="L28"><a href="#L28">28</a><code>        hash *= 1099511628211ULL;</code></span>
+<span class="source-line" id="L29"><a href="#L29">29</a><code>    }</code></span>
+<span class="source-line" id="L30"><a href="#L30">30</a><code>    return hash;</code></span>
+<span class="source-line" id="L31"><a href="#L31">31</a><code>}</code></span>
+<span class="source-line" id="L32"><a href="#L32">32</a><code></code></span>
+<span class="source-line" id="L33"><a href="#L33">33</a><code>static uint32_t fixture_packet_index(uint64_t request_id)</code></span>
+<span class="source-line" id="L34"><a href="#L34">34</a><code>{</code></span>
+<span class="source-line" id="L35"><a href="#L35">35</a><code>    /* 每四帧的最后一帧是 ICMP，绝对请求号只数 UDP，跨窗口后仍接着计数 */</code></span>
+<span class="source-line" id="L36"><a href="#L36">36</a><code>    uint64_t index = request_id - 1;</code></span>
+<span class="source-line" id="L37"><a href="#L37">37</a><code>    return (uint32_t)(index / 3 * 4 + index % 3);</code></span>
+<span class="source-line" id="L38"><a href="#L38">38</a><code>}</code></span>
+<span class="source-line" id="L39"><a href="#L39">39</a><code></code></span>
+<span class="source-line" id="L40"><a href="#L40">40</a><code>static int validate_window(struct gateway_rdma_backend *backend, uint64_t first, uint64_t end)</code></span>
+<span class="source-line" id="L41"><a href="#L41">41</a><code>{</code></span>
+<span class="source-line" id="L42"><a href="#L42">42</a><code>    for (uint64_t id = first; id &lt;= end; id++) {</code></span>
+<span class="source-line" id="L43"><a href="#L43">43</a><code>        uint32_t packet_index = fixture_packet_index(id);</code></span>
+<span class="source-line" id="L44"><a href="#L44">44</a><code>        size_t slot = (size_t)((id - 1) % GATEWAY_RDMA_REMOTE_SLOTS);</code></span>
+<span class="source-line" id="L45"><a href="#L45">45</a><code>        struct gateway_request expected = {</code></span>
+<span class="source-line" id="L46"><a href="#L46">46</a><code>            .request_id = id, .flow_hash = fixture_flow_hash(packet_index),</code></span>
+<span class="source-line" id="L47"><a href="#L47">47</a><code>            .generation = (uint32_t)((id - 1) / GATEWAY_SLOT_COUNT + 1),</code></span>
+<span class="source-line" id="L48"><a href="#L48">48</a><code>            .payload_len = FIXTURE_PAYLOAD_LEN, .opcode = GATEWAY_OP_RDMA_WRITE</code></span>
+<span class="source-line" id="L49"><a href="#L49">49</a><code>        };</code></span>
+<span class="source-line" id="L50"><a href="#L50">50</a><code>        const uint8_t *record = backend-&gt;batch_buf + slot * GATEWAY_RDMA_RECORD_SIZE;</code></span>
+<span class="source-line" id="L51"><a href="#L51">51</a><code>        char payload[FIXTURE_PAYLOAD_LEN];</code></span>
+<span class="source-line" id="L52"><a href="#L52">52</a><code>        uint8_t header[GATEWAY_WIRE_HEADER_SIZE];</code></span>
+<span class="source-line" id="L53"><a href="#L53">53</a><code>        int prefix = snprintf(payload, sizeof(payload), &quot;GATEWAY_UDP_%04&quot; PRIu32, packet_index);</code></span>
+<span class="source-line" id="L54"><a href="#L54">54</a><code></code></span>
+<span class="source-line" id="L55"><a href="#L55">55</a><code>        if (prefix &lt; 0 || (size_t)prefix &gt;= sizeof(payload))</code></span>
+<span class="source-line" id="L56"><a href="#L56">56</a><code>            return -1;</code></span>
+<span class="source-line" id="L57"><a href="#L57">57</a><code>        memset(payload + prefix, &#x27;.&#x27;, sizeof(payload) - (size_t)prefix);</code></span>
+<span class="source-line" id="L58"><a href="#L58">58</a><code>        /* 序号防止误读上一圈，代数来自本地 staging 的轮次，剩余报头和完整载荷也要逐字节核对 */</code></span>
+<span class="source-line" id="L59"><a href="#L59">59</a><code>        if (gateway_rdma_validate_remote_slot(backend, slot, id, (const uint8_t *)payload, sizeof(payload)) != 0 ||</code></span>
+<span class="source-line" id="L60"><a href="#L60">60</a><code>            gateway_wire_encode(&amp;expected, header, sizeof(header)) != 0 || memcmp(record, header, sizeof(header)) != 0) {</code></span>
+<span class="source-line" id="L61"><a href="#L61">61</a><code>            fprintf(stderr, &quot;GATEWAY_E2E_REMOTE_RECORD_REJECT slot=%zu expected_id=%&quot; PRIu64 &quot;\n&quot;, slot, id);</code></span>
+<span class="source-line" id="L62"><a href="#L62">62</a><code>            return -1;</code></span>
+<span class="source-line" id="L63"><a href="#L63">63</a><code>        }</code></span>
+<span class="source-line" id="L64"><a href="#L64">64</a><code>    }</code></span>
+<span class="source-line" id="L65"><a href="#L65">65</a><code>    return 0;</code></span>
+<span class="source-line" id="L66"><a href="#L66">66</a><code>}</code></span>
+<span class="source-line" id="L67"><a href="#L67">67</a><code></code></span>
+<span class="source-line" id="L68"><a href="#L68">68</a><code>static int read_credit_delay(unsigned int *delay_ms)</code></span>
+<span class="source-line" id="L69"><a href="#L69">69</a><code>{</code></span>
+<span class="source-line" id="L70"><a href="#L70">70</a><code>    const char *text = getenv(&quot;GATEWAY_CREDIT_DELAY_MS&quot;);</code></span>
+<span class="source-line" id="L71"><a href="#L71">71</a><code>    char *end;</code></span>
+<span class="source-line" id="L72"><a href="#L72">72</a><code>    unsigned long value;</code></span>
+<span class="source-line" id="L73"><a href="#L73">73</a><code></code></span>
+<span class="source-line" id="L74"><a href="#L74">74</a><code>    *delay_ms = 0;</code></span>
+<span class="source-line" id="L75"><a href="#L75">75</a><code>    if (text == NULL)</code></span>
+<span class="source-line" id="L76"><a href="#L76">76</a><code>        return 0;</code></span>
+<span class="source-line" id="L77"><a href="#L77">77</a><code>    if (*text &lt; &#x27;0&#x27; || *text &gt; &#x27;9&#x27;)</code></span>
+<span class="source-line" id="L78"><a href="#L78">78</a><code>        return -1;</code></span>
+<span class="source-line" id="L79"><a href="#L79">79</a><code>    errno = 0;</code></span>
+<span class="source-line" id="L80"><a href="#L80">80</a><code>    value = strtoul(text, &amp;end, 10);</code></span>
+<span class="source-line" id="L81"><a href="#L81">81</a><code>    if (errno != 0 || *end != &#x27;\0&#x27; || value &gt; 2000)</code></span>
+<span class="source-line" id="L82"><a href="#L82">82</a><code>        return -1;</code></span>
+<span class="source-line" id="L83"><a href="#L83">83</a><code>    *delay_ms = (unsigned int)value;</code></span>
+<span class="source-line" id="L84"><a href="#L84">84</a><code>    return 0;</code></span>
+<span class="source-line" id="L85"><a href="#L85">85</a><code>}</code></span>
+<span class="source-line" id="L86"><a href="#L86">86</a><code></code></span>
+<span class="source-line" id="L87"><a href="#L87">87</a><code>static int delay_credit(unsigned int delay_ms)</code></span>
+<span class="source-line" id="L88"><a href="#L88">88</a><code>{</code></span>
+<span class="source-line" id="L89"><a href="#L89">89</a><code>    struct timespec remaining = {.tv_sec = delay_ms / 1000, .tv_nsec = (long)(delay_ms % 1000) * 1000000L};</code></span>
+<span class="source-line" id="L90"><a href="#L90">90</a><code></code></span>
+<span class="source-line" id="L91"><a href="#L91">91</a><code>    while (nanosleep(&amp;remaining, &amp;remaining) != 0) {</code></span>
+<span class="source-line" id="L92"><a href="#L92">92</a><code>        if (errno != EINTR)</code></span>
+<span class="source-line" id="L93"><a href="#L93">93</a><code>            return -1;</code></span>
+<span class="source-line" id="L94"><a href="#L94">94</a><code>    }</code></span>
+<span class="source-line" id="L95"><a href="#L95">95</a><code>    return 0;</code></span>
+<span class="source-line" id="L96"><a href="#L96">96</a><code>}</code></span>
+<span class="source-line" id="L97"><a href="#L97">97</a><code></code></span>
+<span class="source-line" id="L98"><a href="#L98">98</a><code>static int parse_open(const char *line, uint32_t *packets)</code></span>
+<span class="source-line" id="L99"><a href="#L99">99</a><code>{</code></span>
+<span class="source-line" id="L100"><a href="#L100">100</a><code>    static const char prefix[] = &quot;STREAM_OPEN packets=&quot;;</code></span>
+<span class="source-line" id="L101"><a href="#L101">101</a><code>    const char *text = line + sizeof(prefix) - 1;</code></span>
+<span class="source-line" id="L102"><a href="#L102">102</a><code>    char *end;</code></span>
+<span class="source-line" id="L103"><a href="#L103">103</a><code>    unsigned long long count;</code></span>
+<span class="source-line" id="L104"><a href="#L104">104</a><code></code></span>
+<span class="source-line" id="L105"><a href="#L105">105</a><code>    /* 只接受双方约定的十进制整行，拒绝负数、超长数和换行前的多余字段 */</code></span>
+<span class="source-line" id="L106"><a href="#L106">106</a><code>    if (strncmp(line, prefix, sizeof(prefix) - 1) != 0 || *text &lt; &#x27;1&#x27; || *text &gt; &#x27;9&#x27;)</code></span>
+<span class="source-line" id="L107"><a href="#L107">107</a><code>        return -1;</code></span>
+<span class="source-line" id="L108"><a href="#L108">108</a><code>    errno = 0;</code></span>
+<span class="source-line" id="L109"><a href="#L109">109</a><code>    count = strtoull(text, &amp;end, 10);</code></span>
+<span class="source-line" id="L110"><a href="#L110">110</a><code>    if (errno != 0 || strcmp(end, &quot;\n&quot;) != 0 || count &lt; 4 || count &gt; UINT32_MAX || count % 4 != 0)</code></span>
+<span class="source-line" id="L111"><a href="#L111">111</a><code>        return -1;</code></span>
+<span class="source-line" id="L112"><a href="#L112">112</a><code>    *packets = (uint32_t)count;</code></span>
+<span class="source-line" id="L113"><a href="#L113">113</a><code>    return 0;</code></span>
+<span class="source-line" id="L114"><a href="#L114">114</a><code>}</code></span>
+<span class="source-line" id="L115"><a href="#L115">115</a><code></code></span>
+<span class="source-line" id="L116"><a href="#L116">116</a><code>static int consume_stream(struct gateway_rdma_backend *backend, int fd, uint64_t requests, unsigned int delay_ms)</code></span>
+<span class="source-line" id="L117"><a href="#L117">117</a><code>{</code></span>
+<span class="source-line" id="L118"><a href="#L118">118</a><code>    uint64_t consumed = 0;</code></span>
+<span class="source-line" id="L119"><a href="#L119">119</a><code></code></span>
+<span class="source-line" id="L120"><a href="#L120">120</a><code>    while (consumed &lt; requests) {</code></span>
+<span class="source-line" id="L121"><a href="#L121">121</a><code>        uint64_t count = requests - consumed;</code></span>
+<span class="source-line" id="L122"><a href="#L122">122</a><code>        if (count &gt; GATEWAY_RDMA_REMOTE_SLOTS)</code></span>
+<span class="source-line" id="L123"><a href="#L123">123</a><code>            count = GATEWAY_RDMA_REMOTE_SLOTS;</code></span>
+<span class="source-line" id="L124"><a href="#L124">124</a><code>        uint64_t end = consumed + count;</code></span>
+<span class="source-line" id="L125"><a href="#L125">125</a><code></code></span>
+<span class="source-line" id="L126"><a href="#L126">126</a><code>        /* 发送方先等批尾 CQE 再公布整窗，接收方校完这一窗才允许对端覆盖同一片内存 */</code></span>
+<span class="source-line" id="L127"><a href="#L127">127</a><code>        if (gateway_stream_expect_value(fd, &quot;STREAM_WINDOW&quot;, &quot;end&quot;, end) != 0 ||</code></span>
+<span class="source-line" id="L128"><a href="#L128">128</a><code>            validate_window(backend, consumed + 1, end) != 0 ||</code></span>
+<span class="source-line" id="L129"><a href="#L129">129</a><code>            (delay_ms != 0 &amp;&amp; delay_credit(delay_ms) != 0) ||</code></span>
+<span class="source-line" id="L130"><a href="#L130">130</a><code>            gateway_stream_send_value(fd, &quot;STREAM_CREDIT&quot;, &quot;end&quot;, end) != 0)</code></span>
+<span class="source-line" id="L131"><a href="#L131">131</a><code>            return -1;</code></span>
+<span class="source-line" id="L132"><a href="#L132">132</a><code>        printf(&quot;GATEWAY_STREAM_WINDOW_VALIDATED first=%&quot; PRIu64 &quot; end=%&quot; PRIu64 &quot; records=%&quot; PRIu64 &quot;\n&quot;,</code></span>
+<span class="source-line" id="L133"><a href="#L133">133</a><code>               consumed + 1, end, count);</code></span>
+<span class="source-line" id="L134"><a href="#L134">134</a><code>        consumed = end;</code></span>
+<span class="source-line" id="L135"><a href="#L135">135</a><code>    }</code></span>
+<span class="source-line" id="L136"><a href="#L136">136</a><code>    return 0;</code></span>
+<span class="source-line" id="L137"><a href="#L137">137</a><code>}</code></span>
+<span class="source-line" id="L138"><a href="#L138">138</a><code></code></span>
+<span class="source-line" id="L139"><a href="#L139">139</a><code>static int verify_session(struct gateway_rdma_backend *backend, int fd, unsigned int delay_ms)</code></span>
+<span class="source-line" id="L140"><a href="#L140">140</a><code>{</code></span>
+<span class="source-line" id="L141"><a href="#L141">141</a><code>    uint32_t packets = 0;</code></span>
+<span class="source-line" id="L142"><a href="#L142">142</a><code>    uint64_t requests = LEGACY_FIXTURE_REQUESTS;</code></span>
+<span class="source-line" id="L143"><a href="#L143">143</a><code>    char line[RDMA_CS_LINE_SIZE], expected[RDMA_CS_LINE_SIZE];</code></span>
+<span class="source-line" id="L144"><a href="#L144">144</a><code></code></span>
+<span class="source-line" id="L145"><a href="#L145">145</a><code>    if (rdma_cs_recv_line(fd, line, sizeof(line)) != 0)</code></span>
+<span class="source-line" id="L146"><a href="#L146">146</a><code>        return -1;</code></span>
+<span class="source-line" id="L147"><a href="#L147">147</a><code>    if (strncmp(line, &quot;STREAM_OPEN &quot;, sizeof(&quot;STREAM_OPEN &quot;) - 1) == 0) {</code></span>
+<span class="source-line" id="L148"><a href="#L148">148</a><code>        if (parse_open(line, &amp;packets) != 0 || gateway_stream_send_value(fd, &quot;STREAM_READY&quot;, &quot;packets&quot;, packets) != 0)</code></span>
+<span class="source-line" id="L149"><a href="#L149">149</a><code>            return -1;</code></span>
+<span class="source-line" id="L150"><a href="#L150">150</a><code>        requests = (uint64_t)(packets / 4) * 3;</code></span>
+<span class="source-line" id="L151"><a href="#L151">151</a><code>        if (consume_stream(backend, fd, requests, delay_ms) != 0 || rdma_cs_recv_line(fd, line, sizeof(line)) != 0)</code></span>
+<span class="source-line" id="L152"><a href="#L152">152</a><code>            return -1;</code></span>
+<span class="source-line" id="L153"><a href="#L153">153</a><code>    }</code></span>
+<span class="source-line" id="L154"><a href="#L154">154</a><code></code></span>
+<span class="source-line" id="L155"><a href="#L155">155</a><code>    uint64_t payload_bytes = requests * FIXTURE_PAYLOAD_LEN;</code></span>
+<span class="source-line" id="L156"><a href="#L156">156</a><code>    uint64_t write_bytes = payload_bytes + requests * GATEWAY_WIRE_HEADER_SIZE;</code></span>
+<span class="source-line" id="L157"><a href="#L157">157</a><code>    snprintf(expected, sizeof(expected), &quot;BATCH_DONE requests=%&quot; PRIu64 &quot; last=%&quot; PRIu64 &quot; bytes=%&quot; PRIu64 &quot;\n&quot;,</code></span>
+<span class="source-line" id="L158"><a href="#L158">158</a><code>             requests, requests, write_bytes);</code></span>
+<span class="source-line" id="L159"><a href="#L159">159</a><code>    if (strcmp(line, expected) != 0)</code></span>
+<span class="source-line" id="L160"><a href="#L160">160</a><code>        return -1;</code></span>
+<span class="source-line" id="L161"><a href="#L161">161</a><code>    /* 旧客户端只在会话末尾通知一次，按原协议在这里核验 48 条；流模式已在每次归还窗口前核验 */</code></span>
+<span class="source-line" id="L162"><a href="#L162">162</a><code>    if (packets == 0 &amp;&amp; validate_window(backend, 1, requests) != 0)</code></span>
+<span class="source-line" id="L163"><a href="#L163">163</a><code>        return -1;</code></span>
+<span class="source-line" id="L164"><a href="#L164">164</a><code>    if (gateway_stream_send_value(fd, &quot;E2E_REMOTE_VALIDATED&quot;, &quot;requests&quot;, requests) != 0)</code></span>
+<span class="source-line" id="L165"><a href="#L165">165</a><code>        return -1;</code></span>
+<span class="source-line" id="L166"><a href="#L166">166</a><code></code></span>
+<span class="source-line" id="L167"><a href="#L167">167</a><code>    if (packets != 0) {</code></span>
+<span class="source-line" id="L168"><a href="#L168">168</a><code>        uint64_t windows = (requests + GATEWAY_RDMA_REMOTE_SLOTS - 1) / GATEWAY_RDMA_REMOTE_SLOTS;</code></span>
+<span class="source-line" id="L169"><a href="#L169">169</a><code>        printf(&quot;GATEWAY_STREAM_SERVER_RESULT requests=%&quot; PRIu64 &quot; windows=%&quot; PRIu64 &quot; delay_ms=%u\n&quot;,</code></span>
+<span class="source-line" id="L170"><a href="#L170">170</a><code>               requests, windows, delay_ms);</code></span>
+<span class="source-line" id="L171"><a href="#L171">171</a><code>    }</code></span>
+<span class="source-line" id="L172"><a href="#L172">172</a><code>    printf(&quot;GATEWAY_E2E_REMOTE_RECORDS_PASS records=%&quot; PRIu64 &quot; first=1 last=%&quot; PRIu64</code></span>
+<span class="source-line" id="L173"><a href="#L173">173</a><code>           &quot; payload_bytes=%&quot; PRIu64 &quot; write_bytes=%&quot; PRIu64 &quot;\n&quot;, requests, requests, payload_bytes, write_bytes);</code></span>
+<span class="source-line" id="L174"><a href="#L174">174</a><code>    printf(&quot;GATEWAY_E2E_REMOTE_LAST_RECORD_PASS request_id=%&quot; PRIu64 &quot; payload=GATEWAY_UDP_%04&quot; PRIu32 &quot;\n&quot;,</code></span>
+<span class="source-line" id="L175"><a href="#L175">175</a><code>           requests, fixture_packet_index(requests));</code></span>
+<span class="source-line" id="L176"><a href="#L176">176</a><code>    return 0;</code></span>
+<span class="source-line" id="L177"><a href="#L177">177</a><code>}</code></span>
+<span class="source-line" id="L178"><a href="#L178">178</a><code></code></span>
+<span class="source-line" id="L179"><a href="#L179">179</a><code>static int run_server(const struct rdma_cs_options *options, unsigned int delay_ms)</code></span>
+<span class="source-line" id="L180"><a href="#L180">180</a><code>{</code></span>
+<span class="source-line" id="L181"><a href="#L181">181</a><code>    struct gateway_rdma_backend backend;</code></span>
+<span class="source-line" id="L182"><a href="#L182">182</a><code>    int listen_fd = -1;</code></span>
+<span class="source-line" id="L183"><a href="#L183">183</a><code>    int conn_fd = -1;</code></span>
+<span class="source-line" id="L184"><a href="#L184">184</a><code>    int rc = EXIT_FAILURE;</code></span>
+<span class="source-line" id="L185"><a href="#L185">185</a><code>    int cleanup_failed;</code></span>
+<span class="source-line" id="L186"><a href="#L186">186</a><code></code></span>
+<span class="source-line" id="L187"><a href="#L187">187</a><code>    if (gateway_rdma_backend_create(&amp;backend, options, RDMA_CS_ROLE_SERVER, 0x34567U) != 0 ||</code></span>
+<span class="source-line" id="L188"><a href="#L188">188</a><code>        gateway_rdma_backend_enable_batch(&amp;backend) != 0)</code></span>
+<span class="source-line" id="L189"><a href="#L189">189</a><code>        goto out;</code></span>
+<span class="source-line" id="L190"><a href="#L190">190</a><code>    listen_fd = rdma_cs_tcp_listen(options-&gt;listen_addr, options-&gt;tcp_port);</code></span>
+<span class="source-line" id="L191"><a href="#L191">191</a><code>    if (listen_fd &lt; 0)</code></span>
+<span class="source-line" id="L192"><a href="#L192">192</a><code>        goto out;</code></span>
+<span class="source-line" id="L193"><a href="#L193">193</a><code>    puts(&quot;GATEWAY_E2E_LISTENING&quot;);</code></span>
+<span class="source-line" id="L194"><a href="#L194">194</a><code>    fflush(stdout);</code></span>
+<span class="source-line" id="L195"><a href="#L195">195</a><code>    conn_fd = rdma_cs_tcp_accept(listen_fd);</code></span>
+<span class="source-line" id="L196"><a href="#L196">196</a><code>    if (conn_fd &lt; 0 || gateway_stream_configure_socket(conn_fd) != 0 || gateway_rdma_backend_connect(&amp;backend, conn_fd) != 0)</code></span>
+<span class="source-line" id="L197"><a href="#L197">197</a><code>        goto out;</code></span>
+<span class="source-line" id="L198"><a href="#L198">198</a><code>    puts(&quot;GATEWAY_E2E_SERVER_READY&quot;);</code></span>
+<span class="source-line" id="L199"><a href="#L199">199</a><code>    if (verify_session(&amp;backend, conn_fd, delay_ms) == 0)</code></span>
+<span class="source-line" id="L200"><a href="#L200">200</a><code>        rc = EXIT_SUCCESS;</code></span>
+<span class="source-line" id="L201"><a href="#L201">201</a><code></code></span>
+<span class="source-line" id="L202"><a href="#L202">202</a><code>out:</code></span>
+<span class="source-line" id="L203"><a href="#L203">203</a><code>    rdma_cs_close_fd(conn_fd);</code></span>
+<span class="source-line" id="L204"><a href="#L204">204</a><code>    rdma_cs_close_fd(listen_fd);</code></span>
+<span class="source-line" id="L205"><a href="#L205">205</a><code>    cleanup_failed = gateway_rdma_backend_destroy(&amp;backend) != 0;</code></span>
+<span class="source-line" id="L206"><a href="#L206">206</a><code>    if (cleanup_failed)</code></span>
+<span class="source-line" id="L207"><a href="#L207">207</a><code>        rc = EXIT_FAILURE;</code></span>
+<span class="source-line" id="L208"><a href="#L208">208</a><code>    if (rc == EXIT_SUCCESS)</code></span>
+<span class="source-line" id="L209"><a href="#L209">209</a><code>        puts(&quot;DPDK_RDMA_GATEWAY_PHASE4_SERVER_PASS&quot;);</code></span>
+<span class="source-line" id="L210"><a href="#L210">210</a><code>    printf(&quot;cleanup=%s role=e2e_server result=%s\n&quot;, cleanup_failed ? &quot;failed&quot; : &quot;complete&quot;,</code></span>
+<span class="source-line" id="L211"><a href="#L211">211</a><code>           rc == EXIT_SUCCESS ? &quot;pass&quot; : &quot;fail&quot;);</code></span>
+<span class="source-line" id="L212"><a href="#L212">212</a><code>    return rc;</code></span>
+<span class="source-line" id="L213"><a href="#L213">213</a><code>}</code></span>
+<span class="source-line" id="L214"><a href="#L214">214</a><code></code></span>
+<span class="source-line" id="L215"><a href="#L215">215</a><code>int main(int argc, char **argv)</code></span>
+<span class="source-line" id="L216"><a href="#L216">216</a><code>{</code></span>
+<span class="source-line" id="L217"><a href="#L217">217</a><code>    struct rdma_cs_options options;</code></span>
+<span class="source-line" id="L218"><a href="#L218">218</a><code>    unsigned int delay_ms;</code></span>
+<span class="source-line" id="L219"><a href="#L219">219</a><code>    int parsed = rdma_cs_parse_common(argc, argv, &amp;options, RDMA_CS_ROLE_SERVER);</code></span>
+<span class="source-line" id="L220"><a href="#L220">220</a><code></code></span>
+<span class="source-line" id="L221"><a href="#L221">221</a><code>    if (parsed &gt; 0)</code></span>
+<span class="source-line" id="L222"><a href="#L222">222</a><code>        return EXIT_SUCCESS;</code></span>
+<span class="source-line" id="L223"><a href="#L223">223</a><code>    if (parsed &lt; 0)</code></span>
+<span class="source-line" id="L224"><a href="#L224">224</a><code>        return EXIT_FAILURE;</code></span>
+<span class="source-line" id="L225"><a href="#L225">225</a><code>    if (read_credit_delay(&amp;delay_ms) != 0) {</code></span>
+<span class="source-line" id="L226"><a href="#L226">226</a><code>        fprintf(stderr, &quot;expected GATEWAY_CREDIT_DELAY_MS=0..2000\n&quot;);</code></span>
+<span class="source-line" id="L227"><a href="#L227">227</a><code>        return EXIT_FAILURE;</code></span>
+<span class="source-line" id="L228"><a href="#L228">228</a><code>    }</code></span>
+<span class="source-line" id="L229"><a href="#L229">229</a><code>    /* 对端提前断开时沿统一错误路径释放 QP 和内存 */</code></span>
+<span class="source-line" id="L230"><a href="#L230">230</a><code>    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)</code></span>
+<span class="source-line" id="L231"><a href="#L231">231</a><code>        return EXIT_FAILURE;</code></span>
+<span class="source-line" id="L232"><a href="#L232">232</a><code>    return run_server(&amp;options, delay_ms);</code></span>
+<span class="source-line" id="L233"><a href="#L233">233</a><code>}</code></span></pre></main></body></html>

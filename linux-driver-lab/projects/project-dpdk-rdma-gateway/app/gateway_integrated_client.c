@@ -1,11 +1,14 @@
 #include "gateway_ingress.h"
 #include "gateway_rdma_backend.h"
 #include "gateway_rdma_worker.h"
+#include "gateway_stream.h"
 
 #include <errno.h>
 #include <inttypes.h>
 #include <limits.h>
 #include <pthread.h>
+#include <sched.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +21,9 @@
 #define GATEWAY_E2E_NB_MBUF 8192U
 #define GATEWAY_E2E_MBUF_CACHE 250U
 #define GATEWAY_E2E_IDLE_POLLS 100000U
+
+/* 每个排队请求都持有一个 staging 槽，因此有空槽时也必有对应的队列空间 */
+_Static_assert(GATEWAY_RING_CAPACITY >= GATEWAY_SLOT_COUNT, "ingress ring must cover the staging pool");
 
 struct gateway_e2e_config {
     struct rdma_cs_options rdma;
@@ -81,8 +87,8 @@ static int parse_app_args(int argc, char **argv, struct gateway_e2e_config *conf
         if (++index >= argc)
             return -1;
         if (strcmp(option, "--expected-packets") == 0) {
-            /* 服务端按固定 64 帧夹具独立计算期望记录 */
-            if (read_number(argv[index], 64, 64, &value) != 0)
+            /* 夹具每四帧含三条 UDP，服务端按相同序号独立重建预期内容 */
+            if (read_number(argv[index], 4, UINT32_MAX, &value) != 0 || value % 4 != 0)
                 return -1;
             config->expected_packets = (uint32_t)value;
         } else if (strcmp(option, "--batch-size") == 0) {
@@ -106,18 +112,35 @@ static int parse_app_args(int argc, char **argv, struct gateway_e2e_config *conf
         } else
             return -1;
     }
-    return 0;
+    /* 预填实验要先装下全部请求，超过本地窗口时必须让 worker 并行排空 */
+    return config->prefill && config->expected_packets / 4 * 3 > GATEWAY_SLOT_COUNT ? -1 : 0;
 }
 
-static int receive_fixture(struct gateway_ingress_context *ingress, uint16_t port_id, uint32_t expected_packets)
+static int receive_fixture(struct gateway_ingress_context *ingress, uint16_t port_id, uint32_t expected_packets,
+                           const struct gateway_rdma_worker *worker)
 {
     struct rte_mbuf *packets[GATEWAY_E2E_BURST];
     uint32_t idle_polls = 0;
 
     while (ingress->stats.rx_packets < expected_packets && idle_polls < GATEWAY_E2E_IDLE_POLLS) {
-        uint16_t count = rte_eth_rx_burst(port_id, 0, packets, GATEWAY_E2E_BURST);
+        uint16_t limit = GATEWAY_E2E_BURST;
+        uint16_t count;
         int ret = 0;
 
+        /* 每个输入都按可能占一槽预留空间，空槽耗尽时先不从 PMD 取走下一帧 */
+        if (worker != NULL) {
+            uint32_t free_slots = gateway_slot_count_phase(&ingress->slot_pool, GATEWAY_SLOT_FREE);
+
+            if (atomic_load_explicit(&worker->stop, memory_order_acquire))
+                return -EIO;
+            if (free_slots == 0) {
+                sched_yield();
+                continue;
+            }
+            if (free_slots < limit)
+                limit = (uint16_t)free_slots;
+        }
+        count = rte_eth_rx_burst(port_id, 0, packets, limit);
         if (count == 0) {
             idle_polls++;
             continue;
@@ -144,6 +167,9 @@ int main(int argc, char **argv)
     struct rte_mempool *pool = NULL;
     pthread_t worker_thread;
     char line[RDMA_CS_LINE_SIZE];
+    char expected_ack[RDMA_CS_LINE_SIZE];
+    uint64_t records;
+    int streaming;
     uint32_t active_slots;
     uint16_t port_id = 0;
     int control_fd = -1;
@@ -154,16 +180,21 @@ int main(int argc, char **argv)
     int rc = EXIT_FAILURE;
 
     memset(&backend, 0, sizeof(backend));
+    /* 对端拒绝某一窗后可能立即断开，写失败要回到正常的资源清理路径 */
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)
+        return EXIT_FAILURE;
     eal_args = rte_eal_init(argc, argv);
     if (eal_args < 0)
         return EXIT_FAILURE;
     argc -= eal_args;
     argv += eal_args;
     if (parse_app_args(argc, argv, &config) != 0) {
-        fprintf(stderr, "expected --expected-packets 64, --batch-size 1..%u and optional --prefill\n",
+        fprintf(stderr, "expected a positive multiple of 4 packets, --batch-size 1..%u; prefill must fit local slots\n",
                 GATEWAY_RDMA_BATCH_MAX);
         goto out;
     }
+    records = (uint64_t)(config.expected_packets / 4) * 3;
+    streaming = config.expected_packets != 64;
     if (rte_eth_dev_count_avail() < 1)
         goto out;
 
@@ -185,23 +216,30 @@ int main(int argc, char **argv)
     control_fd = rdma_cs_tcp_connect(config.rdma.server_addr,
                                      config.rdma.tcp_port);
     if (control_fd < 0 ||
+        (streaming && gateway_stream_configure_socket(control_fd) != 0) ||
         gateway_rdma_backend_connect(&backend, control_fd) != 0)
         goto out;
     puts("GATEWAY_E2E_QP_RTS_PASS");
 
     /* 建连后由 worker 独占 QP/CQ，主线程只负责入队 */
     gateway_rdma_worker_init(&worker, ingress, &backend);
+    if (streaming) {
+        if (gateway_stream_exchange(control_fd, "STREAM_OPEN", "STREAM_READY", "packets", config.expected_packets) != 0)
+            goto out;
+        worker.stream_records = records;
+        worker.control_fd = control_fd;
+    }
     if (gateway_rdma_worker_set_batch_limit(&worker, config.batch_size) != 0)
         goto out;
     /* 对照实验先把同一份流量放入队列，消除线程调度对批次大小的影响 */
-    if (config.prefill && receive_fixture(ingress, port_id, config.expected_packets) != 0)
+    if (config.prefill && receive_fixture(ingress, port_id, config.expected_packets, NULL) != 0)
         goto out;
     if (pthread_create(&worker_thread, NULL, gateway_rdma_worker_run,
                        &worker) != 0)
         goto out;
     worker_started = 1;
 
-    if (!config.prefill && receive_fixture(ingress, port_id, config.expected_packets) != 0)
+    if (!config.prefill && receive_fixture(ingress, port_id, config.expected_packets, streaming ? &worker : NULL) != 0)
         goto out;
 
     /*
@@ -232,30 +270,40 @@ int main(int argc, char **argv)
            config.batch_size, worker.stats.completed_batches, worker.stats.max_batch_size,
            worker.stats.last_batch_size, config.prefill);
 
-    if (ingress->stats.rx_packets != 64 || ingress->stats.udp_packets != 48 ||
-        ingress->stats.unsupported_packets != 16 ||
+    if (streaming) {
+        printf("GATEWAY_E2E_STREAM_RESULT records=%" PRIu64 " windows=%" PRIu64 " credit_waits=%" PRIu64
+               " resumed=%" PRIu64 " max_outstanding=%" PRIu64 " outstanding=%zu credit_wait_ns=%" PRIu64 "\n",
+               worker.stats.completed_requests, worker.stats.windows, worker.stats.credit_waits, worker.stats.resumed,
+               worker.stats.max_outstanding, backend.next_remote_slot, worker.stats.credit_wait_ns);
+        if (worker.stats.credited_records != records || backend.next_remote_slot != 0) {
+            fprintf(stderr, "GATEWAY_E2E_REMOTE_ACK_MISSING\n");
+            goto out;
+        }
+    }
+    if (ingress->stats.rx_packets != config.expected_packets || ingress->stats.udp_packets != records ||
+        ingress->stats.unsupported_packets != config.expected_packets / 4 ||
         ingress->stats.malformed_packets != 0 ||
-        ingress->stats.staged_requests != 48 ||
+        ingress->stats.staged_requests != records ||
         ingress->stats.ring_full != 0 ||
         ingress->stats.slot_exhausted != 0 ||
-        worker.stats.dequeued_requests != 48 ||
-        worker.stats.completed_requests != 48 ||
-        worker.stats.payload_bytes != 1536 ||
-        worker.stats.write_bytes != 3456 || worker.stats.errors != 0 ||
+        worker.stats.dequeued_requests != records || worker.stats.completed_requests != records ||
+        worker.stats.payload_bytes != records * 32 ||
+        worker.stats.write_bytes != records * (GATEWAY_WIRE_HEADER_SIZE + 32) || worker.stats.errors != 0 ||
         worker.stats.completed_batches == 0 || worker.stats.max_batch_size > config.batch_size ||
-        backend.next_remote_slot != worker.stats.completed_requests || active_slots != 0)
+        (!streaming && backend.next_remote_slot != records) || active_slots != 0)
         goto out;
 
     /* 本地 CQE 只确认写请求完成，业务验收还要等服务端逐槽比对后回复 */
     snprintf(line, sizeof(line), "BATCH_DONE requests=%" PRIu64 " last=%" PRIu64 " bytes=%" PRIu64 "\n",
              worker.stats.completed_requests, ingress->next_request_id - 1, worker.stats.write_bytes);
+    snprintf(expected_ack, sizeof(expected_ack), "E2E_REMOTE_VALIDATED requests=%" PRIu64 "\n", records);
     if (rdma_cs_send_line(control_fd, line) != 0 ||
         rdma_cs_recv_line(control_fd, line, sizeof(line)) != 0 ||
-        strcmp(line, "E2E_REMOTE_VALIDATED requests=48\n") != 0) {
+        strcmp(line, expected_ack) != 0) {
         fprintf(stderr, "GATEWAY_E2E_REMOTE_ACK_MISSING\n");
         goto out;
     }
-    puts("GATEWAY_E2E_REMOTE_ACK requests=48");
+    printf("GATEWAY_E2E_REMOTE_ACK requests=%" PRIu64 "\n", records);
     rc = EXIT_SUCCESS;
 
 out:

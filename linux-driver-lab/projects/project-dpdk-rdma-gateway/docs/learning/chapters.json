@@ -24,10 +24,10 @@
         {
           "title": "RX burst 交来一组 mbuf",
           "stage": 1,
-          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/app/gateway_integrated_client.c", "anchor": "uint16_t count = rte_eth_rx_burst", "symbol": "receive_fixture / RX loop", "lines": 17},
+          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/app/gateway_integrated_client.c", "anchor": "count = rte_eth_rx_burst(port_id, 0, packets, limit);", "symbol": "receive_fixture / RX loop", "lines": 17},
           "explain": "rte_eth_rx_burst 返回本轮收到的数量，可能少于请求的 burst 大小，也可能为 0。main 逐个调用 gateway_ingress_process，再逐个释放 mbuf。process 只借用报文，不接管释放责任。",
           "input": "RX 队列中的 0 到 GATEWAY_E2E_BURST 个报文。",
-          "output": "有包则解析并归还每个 mbuf；没包则累计 idle_polls，达到上限后结束收包循环。",
+          "output": "有包则解析并归还每个 mbuf；没包则累计 idle_polls，达到上限后结束收包循环。持续流模式还在取包前检查本地空槽，全部用完时先将输入留在 PMD 一侧，等 worker 释放空间。",
           "state": "PMD / pool → main 持有 mbuf\nmain → process 临时借用\nprocess 返回 → main 归还 mbuf",
           "principles": [{"title": "指针不是数据的副本", "text": "把 mbuf 指针放进 ring 只复制了地址。main 释放它后，mempool 可能把同一块内存交给下一包；worker 晚一点读取就会读到新内容。staging 的作用是延长业务数据寿命，同时尽快归还收包资源。", "flow": "错误示例：入队 mbuf 指针 → free → 下一包复用 → worker 读取旧指针\n当前实现：复制 payload 到 staging → 入队 descriptor → free mbuf"}],
           "warning": "process 返回 0 也可能是正常统计过的丢弃；应看 staged_requests，而不是数返回 0 的次数。",
@@ -49,7 +49,7 @@
           "title": "先占一个 slot，再填 payload",
           "stage": 3,
           "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_ingress.c", "anchor": "ret = gateway_slot_prepare_next", "symbol": "gateway_ingress_process / staging", "lines": 25},
-          "explain": "prepare_next 从 cursor 开始寻找 FREE slot，并返回 slot_id 与本轮 generation。第一包在新初始化上下文中通常使用 slot 0、generation 1。槽位耗尽时只计数并丢弃，不覆盖还在使用的 payload。",
+          "explain": "prepare_next 从 cursor 开始寻找 FREE slot，并返回 slot_id 与本轮 generation。第一包在新初始化上下文中通常使用 slot 0、generation 1。进入解析器后若没有空槽，会计数并丢弃。持续流的主循环先按空槽数限制 RX burst，以免从 pcap 取出超过本地容量的一批。",
           "input": "32 字节 payload；slot pool 初始全为 FREE，cursor=0。",
           "output": "slot 0 被预留为 READY；payload 随后写入 staging[0]。读 payload 失败时 cancel_ready 归还该槽。",
           "state": "slot 0：FREE → READY\ngeneration：0 → 1\n此刻 READY 仅表示预留，不表示 consumer 可以读取 payload",
@@ -148,8 +148,8 @@
       "title": "WRITE 完成之后，到底证明了什么",
       "question": "本地 CQE、slot 归还、远端验证和应用消费，为什么是四件不同的事？",
       "example": "64 个输入包产生 48 个 UDP 请求，每条 payload 32 B。每次 WRITE 是 40 B header + 32 B payload，共 48×72=3456 B。最后一条是 request 48，对应 PCAP index 62 的 GATEWAY_UDP_0062。",
-      "flow": ["TCP 元数据", "worker 出队", "复制到 MR", "WRITE / CQE", "归还 slot", "远端校验"],
-      "scope": "集成路径使用一个 RC QP 和一个 worker，一批最多投递 8 个 WRITE。服务端提供 64 个独立的固定槽，会话内按序使用。服务端在收到本轮结束消息后逐条核验，持续消费和槽位循环复用还需要额外协议。",
+      "flow": ["TCP 元数据", "worker 出队", "复制到 MR", "WRITE / CQE", "归还本地槽", "远端核验", "等待归还", "恢复与排空"],
+      "scope": "集成路径使用一个 RC QP 和一个 worker，一批最多投递 8 个 WRITE。服务端注册 64 个固定槽。保留的 64 帧例在收到结束消息后逐条核验 48 条记录。持续流例输入 188 帧，产生 141 条记录；在同一连接中通过三次窗口核验和归还，复用同一块注册内存。",
       "steps": [
         {
           "title": "先约定记录表，再让 RC 队列对就绪",
@@ -197,7 +197,7 @@
           "state": "consumer 首次读空 → producer 入队并 stop\n→ consumer acquire 看到 stop → 复查并取出末项 → 处理完再次读空退出",
           "principles": [{"title": "acquire 对哪一次读取生效", "text": "producer 的 release stop 发布此前的入队动作。worker 的 acquire stop 约束其后执行的 dequeue，首次读取发生在 acquire 之前，无法代替这次复查。"}, {"title": "怎样重现这个窗口", "text": "make test-worker 使用链接器包装 dequeue。在首个空结果返回 worker 前，测试先入队并设置 stop，把原本依赖调度运气的执行顺序固定下来。"}],
           "warning": "主线程必须先结束入队再设置 stop，否则即使复查读空，之后仍可能有新请求。",
-          "next": "最后核对服务器究竟验证了多少条记录"
+          "next": "先核对 64 帧例读回多少条，再追同一块内存怎样承载超过 64 条记录"
         },
         {
           "title": "48 个远端槽分别保存了哪条记录",
@@ -207,18 +207,42 @@
           "input": "64 个输入包中 48 个是 UDP，服务端已为这次会话保留相应槽位。",
           "output": "client 完成 48 条、累计 1536 字节 payload 和 3456 字节 WRITE，剩余活动槽为零。server 逐一核验请求 1 至 48 后才发确认。",
           "state": "批尾 CQE → 本批 WRITE 完成\nslot FREE → 允许复用本地 staging\n服务端确认 → 48 条记录已按预期读回",
-          "principles": [{"title": "第 49 个请求会写到哪里", "text": "新批沿远端表继续写。若剩余空间容纳不了整批，客户端在 post 前报错。服务端逐槽读完后的 TCP 回复只完成本次实验，持续服务还需要归还可复用槽的协议。"}, {"title": "为什么同时看两端", "text": "本地完成计数可以发现漏处理。远端第 0、1、2 槽分别核对不同的 payload，能发现把多条 WR 指向同一数据源或同一目标地址的错误。"}],
+          "principles": [{"title": "第 49 个请求会写到哪里", "text": "在这个例子中并没有第 49 个 UDP 请求。若同一窗口还有新请求，下一项会写槽 48。下一步把输入改为 188 帧，观察第 65 条请求怎样安全复用槽 0。"}, {"title": "为什么同时看两端", "text": "本地完成计数可以发现漏处理。远端第 0、1、2 槽分别核对不同的 payload，能发现把多条 WR 指向同一数据源或同一目标地址的错误。"}],
           "warning": "pcap + RXE 是软件功能证据，不是物理 NIC/RNIC 的吞吐、NUMA 或 offload 测量。",
-          "next": "用作品集学习页练习把这一结论说清楚，并指出下一项最小补证实验"
+          "next": "切到 188 帧的持续流，追踪第 64 条与第 65 条之间的空档"
+        },
+        {
+          "title": "第 65 条怎样等到可以覆盖远端槽 0",
+          "stage": 6,
+          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c", "anchor": "static int confirm_window(", "symbol": "confirm_window", "lines": 27},
+          "explain": "第 64 条的批尾 CQE 返回后，本地 staging 可回收。远端槽 0 里的第 1 条仍要留给接收方读取。worker 公布本窗终点，等到相同终点的 CREDIT，才把远端写指针重置。",
+          "input": "本地已完成 64 次 WRITE，远端 64 个槽都有尚待归还的内容，第 65 条正在等待空间。",
+          "output": "收到 STREAM_CREDIT end=64 后才可发布第 65 条。第二个窗口同理，归还 end=128 后开始发送最后 13 条。",
+          "state": "第 64 条完成 → 公布 end=64 → 等接收方归还\n取得匹配的 CREDIT → 指针归零 → 第 65 条写槽 0",
+          "principles": [{"title": "一次等待和一次恢复怎样计数", "text": "后面确实还有记录时，worker 才增加 credit_waits。取得归还后，新一窗第一批实际写完才增加 resumed。最后一窗仍须拿到归还，但它之后没有新记录，不计入等待和恢复次数。"}],
+          "warning": "本地批尾 CQE 证明该批写入已完成。只有对端的窗口回执才允许覆盖旧记录。",
+          "next": "看服务端凭什么可以发回这个 CREDIT"
+        },
+        {
+          "title": "接收方如何确认末窗和拒绝错误记录",
+          "stage": 7,
+          "source": {"file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/app/gateway_integrated_server.c", "anchor": "static int consume_stream(", "symbol": "consume_stream", "lines": 25},
+          "explain": "接收方按约定的输入量自己推导窗口边界。收到 end=141 时，本窗只应有 13 条。它逐槽核对绝对请求号、预期五元组哈希、报头和载荷，再发回对应终点。慢接收对照让服务端延迟 50 ms 归还，观察发送方能否守住 64 槽上限。",
+          "input": "188 帧产生 141 条 UDP 记录，三窗分别占用 64、64、13 个物理槽。",
+          "output": "最后一窗得到 CREDIT 后，客户端还要等服务端确认整场会话。若第 130 条有误，接收方在第三窗的物理槽 1 拒绝并结束会话。",
+          "state": "物理槽 1 第一轮存 request 2 → 第二轮存 66 → 第三轮存 130\n第三轮坏记录 → 不归还第三窗 → 无最终回执",
+          "principles": [{"title": "为什么用绝对请求号确认", "text": "每一窗都从物理槽 0 开始，仅靠槽下标无法发现收到上一轮的确认。控制消息用累计终点 64、128、141 对照当前窗口，内容用全会话绝对序号逐项验证。"}],
+          "warning": "实验在会话启动时约定输入包数，按整窗归还。最终回执表示内存内容通过核验，掉电持久化和断线重放仍需各自的协议。",
+          "next": "用 make test-stream 比较短尾窗、恰好满的末窗和损坏记录三组结果"
         }
       ],
       "experiment": {
         "note": "端到端复验需要 Linux、libdpdk、libibverbs、可用 RDMA device 与对应 GID。make test-worker 可在安装开发依赖的 Linux 上先核对固定停止交错。",
-        "commands": "cd linux-driver-lab/projects/project-dpdk-rdma-gateway\nmake test-worker\nmake test-phase4\nmake test-all",
-        "expected": "命令应以 0 退出。比对 client 的请求数、成功批数与活动槽数，再核对 server 读回的记录总数、两端清理和总结果。",
-        "links": [{"title": "完整实验流程", "href": "../../tests/TEST_FLOW.md"}, {"title": "批量 RXE 验收记录", "href": "../../tests/TEST_RECORD_20261128_BATCH_RXE.md"}, {"title": "历史单槽验证", "href": "../../tests/TEST_RECORD_20260713_PHASE4_E2E.md"}, {"title": "rdma-core post_send 手册", "href": "https://github.com/linux-rdma/rdma-core/blob/master/libibverbs/man/ibv_post_send.3"}]
+        "commands": "cd linux-driver-lab/projects/project-dpdk-rdma-gateway\nmake test-worker\nmake test-phase4\nmake test-stream\nmake test-all",
+        "expected": "命令应以 0 退出。固定样本仍应在远端读回 48 条。持续流中逐窗核对记录 1–64、65–128、129–141，满窗等待和取得下一窗后的恢复各两次。另一路样本恰好写满末窗；损坏第 130 条的反例只能确认前两窗。",
+        "links": [{"title": "完整实验流程", "href": "../../tests/TEST_FLOW.md"}, {"title": "批量 RXE 验收记录", "href": "../../tests/TEST_RECORD_20261128_BATCH_RXE.md"}, {"title": "持续流三种输入与断言", "href": "../../tests/stream_credit_test.sh"}, {"title": "持续流 RXE 验收记录", "href": "../../tests/TEST_RECORD_20261201_STREAM_RXE.md"}, {"title": "历史单槽验证", "href": "../../tests/TEST_RECORD_20260713_PHASE4_E2E.md"}, {"title": "rdma-core post_send 手册", "href": "https://github.com/linux-rdma/rdma-core/blob/master/libibverbs/man/ibv_post_send.3"}]
       },
-      "quiz": [{"question": "批内第二个 WR 可以覆盖第一个 WR 的本地数据吗？", "answer": "前一项可能仍在读取，因此本批每个 WR 使用独立的注册缓冲。确认批尾成功后下一批可以复用这些本地地址。"}, {"question": "join 返回后还要检查什么？", "answer": "要核对 errors、staged、dequeued、completed 与 active_slots。worker 在 post 或 poll 失败时也会退出。"}, {"question": "服务端读回 48 条记录后能否让下一批从槽 0 覆盖？", "answer": "当前会话只前进，不回绕。要持续循环使用，客户端需要知道哪些槽已被服务端消费并归还。"}]
+      "quiz": [{"question": "批内第二个 WR 可以覆盖第一个 WR 的本地数据吗？", "answer": "前一项可能仍在读取，因此本批每个 WR 使用独立的注册缓冲。确认批尾成功后下一批可以复用这些本地地址。"}, {"question": "join 返回后还要检查什么？", "answer": "要核对 errors、staged、dequeued、completed 与 active_slots。worker 在 post 或 poll 失败时也会退出。"}, {"question": "第 64 条的本地 CQE 已返回，第 65 条什么时候能覆盖远端槽 0？", "answer": "客户端公布窗口终点 64。只有服务端核对完这 64 条并返回终点同为 64 的 CREDIT 后，worker 才把远端下标归零。若服务端拒绝，后续窗口不能使用这些槽。"}]
     }
   ]
 }

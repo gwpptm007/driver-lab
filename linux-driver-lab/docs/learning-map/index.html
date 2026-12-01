@@ -645,7 +645,7 @@ footer { display:flex; justify-content:space-between; gap:1em; align-items:cente
   <p class="topic">RDMA 与远端应用</p>
   <h2 id="delivery-title">写完以后，谁来确认内容？</h2>
   <p>把前面的两条线接起来：DPDK 主线程从 mbuf 复制 UDP 载荷到 staging 槽，随即归还 mbuf。RDMA worker 再把报头和载荷放进注册过的发送内存，交给设备写到远端。三个位置分别有自己的归还时机。</p>
-  <p>Gateway 收到 64 帧，从中取出 48 条 UDP 载荷。把这 48 笔写入请求预先排好，每批最多发 7 笔。发送端什么时候可以回收缓冲？接收端又在什么时候确认这批数据？</p>
+  <p>11 月的 Gateway 批量实验收到 64 帧，从中取出 48 条 UDP 载荷。把这 48 笔写入请求预先排好，每批最多发 7 笔。发送端什么时候可以回收缓冲？接收端又在什么时候确认这批数据？</p>
   <figure class="plate">
     <div class="wr-sheet">
       <div class="wr-heading"><strong>本地发送队列</strong><span>48 笔 WRITE</span></div>
@@ -671,6 +671,10 @@ footer { display:flex; justify-content:space-between; gap:1em; align-items:cente
   </figure>
   <p>这组计数来自同机 pcap + Soft-RoCE 的预填队列实验。它验证了批量完成和应用核验的含义。业务回执覆盖本轮接收内存里的内容；物理网卡吞吐、跨主机尾延迟和掉电持久性要各自取证。</p>
   <p class="sources"><a href="../../projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c">worker 如何回收本地槽</a> · <a href="../../projects/project-dpdk-rdma-gateway/app/gateway_integrated_server.c">服务端逐条比对</a> · <a href="../../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md">48 条记录的实测结果</a></p>
+  <details class="loss-answer"><summary>如果同一会话还有第 65 条，何时可以复用槽 0？</summary>
+    <p>换到 12 月的持续流实验。141 条记录共享 64 个远端槽。前 64 条写完，服务端核对数据后发回累计序号 64，worker 才从槽 0 写第 65 条。第二窗归还后，尾窗只占 13 个槽。批尾 CQE 允许回收本地资源，接收方的窗口归还允许覆盖远端内存，最后的业务回执才确认整个会话。</p>
+    <p><a href="books/projects/project-dpdk-rdma-gateway.html#remote-credit">对照三窗图和第 130 条损坏的负例</a> · <a href="../../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261201_STREAM_RXE.md">持续流验收记录</a></p>
+  </details>
   <p class="sources">深入原理 · <a href="principles/dpdk.html#workers">从跨核发布追到旧读者离开与缓冲复用</a></p>
 </section>
 

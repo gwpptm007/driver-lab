@@ -27,14 +27,26 @@
 <div class="small-diagram"><div class="lane-step"><h4>第一次取空</h4><dl><dt>生产者</dt><dd>还可能发布最后一笔</dd><dt>worker</dt><dd>dequeue 得到空，尚不能退出</dd></dl></div><div class="lane-step"><h4>最后一笔发布</h4><dl><dt>生产者</dt><dd>先发布请求，再发 stop</dd><dt>worker</dt><dd>观察到 stop</dd></dl></div><div class="lane-step"><h4>退出前复查</h4><dl><dt>生产者</dt><dd>不再生产</dd><dt>worker</dt><dd>再 dequeue；有尾项就提交并等待完成</dd></dl></div></div><p class="figure-note">同一段时间内，“刚刚读空”和“生产者结束”可以都为真，中间仍有最后一笔发布。</p></figure>
 <div class="predict"><h3>改一个条件</h3><p>假设只删除退出前的第二次 dequeue，固定将最后一次发布放在第一次读空与读 stop 之间。</p><details><summary>查看预测与核对方法</summary><p><strong>预期</strong>　队列可能留一条已发布请求，worker 却退出。归档的旧逻辑对照出现 published=1、writes=0。</p><p><strong>核对</strong>　对照 gateway_rdma_worker_run 的两次 dequeue 和固定时序测试，再检查尾项是否回到 FREE。</p></details></div>
 <p class="sources"><a href="../../../../projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c">请求发布、完成与回收</a> · <a href="../../../../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md">三组批对照与损坏负例</a> · <a href="../../../../projects/project-dpdk-rdma-gateway/src/gateway_contract.c">发布顺序、槽代次与状态转换</a></p><p class="read-across"><strong>回到贯穿原理</strong>　<a href="../../principles/kernel.html#lifetime">停止访问与安全回收</a></p></section>
+<section id="remote-credit" class="depth"><h2>写完第 64 条，第 65 条什么时候才能覆盖远端槽 0？</h2>
+<p>发送端看到批尾 CQE，就可以归还这一批的本地 staging 槽。此刻远端服务可能还在读槽 0 的第一条记录。如果立即用第 65 条覆盖它，对端会失去原始内容。持续流把 64 个远端槽作为一个窗口，给每条记录分配跨窗口连续递增的请求号，用累计序号标明接收方已经核对到了哪里。</p>
+<figure class="mechanism"><figcaption>取 188 帧输入、141 条 UDP 记录，沿同一片远端内存看三轮交接</figcaption>
+<ol class="road"><li><strong>记录 1–64</strong><br>写入槽 0–63。最后一批本地完成后，worker 发出 STREAM_WINDOW end=64 并等待。</li>
+<li><strong>记录 65–128</strong><br>服务端核对第一窗，延迟 50 ms 发回 STREAM_CREDIT end=64。发送端才从槽 0 重写，写满后再次等待。</li>
+<li><strong>记录 129–141</strong><br>收到 end=128 的归还后，尾窗只用槽 0–12。服务端核对这 13 条并归还，最后另行确认整场 141 条。</li></ol></figure>
+<p>验收中两次等待额度、两次在新窗内恢复写入，最多有 64 个远端槽未归还，退出时为 0。这里的等待次数只计算后面还有数据的窗口；最后一窗仍要收回额度。再把输入换成 256 帧，192 条 UDP 记录刚好填满三窗，也能收到最后一窗的归还。两轮都在会话开始时约定输入长度。</p>
+<details><summary>如果只改坏第 130 条的最后一个字节，前两窗的成功还能作证吗？</summary><p>从 0 起编号，远端槽号为 (请求号 − 1) % 64。第 2、66、130 条先后占用槽 1。前两窗已分别核对通过，第三窗核验时服务端期待请求 130 的完整数据，发现不符后拒绝这一窗。整场成功回执也不会发出。</p></details>
+<p class="sources"><a href="../../../../projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c">窗口边界与发送端等待</a> · <a href="../../../../projects/project-dpdk-rdma-gateway/app/gateway_integrated_server.c">接收方检查请求号、内容并归还</a> · <a href="../../../../projects/project-dpdk-rdma-gateway/tests/stream_credit_test.sh">三组输入和断言</a> · <a href="../../../../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261201_STREAM_RXE.md">12 月窗口归还原始记录</a></p></section>
 <div class="spread"><div class="reading">
 <section><h2>原理</h2><p>收包线程持有 mbuf，RDMA worker 需要一段在请求完成前始终有效的注册内存。两者借助 staging 槽分离寿命。远端进程最后要检验内容，才能发现写入成功但数据错误的情况。</p></section>
-<section><h2>沿过程走一遍</h2><ol class="step-list"><li>入口解析测试帧，从 64 帧里筛出 48 条 UDP 载荷，将载荷复制到 staging 槽并发布请求，返回入口循环后释放 mbuf。worker 可以独立使用 staging 数据。</li>
+<section><h2>沿过程走一遍</h2><ol class="step-list"><li>11 月的批量对照使用固定输入，从 64 帧里筛出 48 条 UDP 载荷，将载荷复制到 staging 槽并发布请求，返回入口循环后释放 mbuf。worker 可以独立使用 staging 数据。</li>
 <li>worker 把报头和载荷放入注册的发送区，向相同 RC 队列按批提交写入。在预填且上限为 7 的对照中，每批只让批尾生成成功完成项。</li>
-<li>当批尾状态、类型和请求号吻合，逐项归还本地槽。客户端通过控制连接通知服务端；服务端重新生成期待内容，逐条核对后返回业务回执。</li></ol></section>
+<li>当批尾状态、类型和请求号吻合，逐项归还本地槽。客户端通过控制连接通知服务端；服务端重新生成期待内容，逐条核对后返回业务回执。12 月的跨窗路径再增加逐窗归还，允许复用同一批远端槽。</li></ol></section>
 <section class="snippet"><h2>沿着原文件读</h2><figure><pre><code>| 并发收发 | 8 | 6 | 8 | 48 |
 | 预填，同输入逐条发送 | 1 | 48 | 1 | 48 |
 | 预填，带短尾批 | 7 | 7 | 6 | 48 |</code></pre><figcaption>三行共用相同输入，批尾通知数随分批方式变化，远端核验记录数保持一致。</figcaption></figure><p class="cite"><a href="../../../../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md">TEST_RECORD_20261128_BATCH_RXE.md</a> · 第 50–52 行</p></section>
+<section class="snippet"><h2>何时可以从槽 0 重写</h2><figure><pre><code>    stats-&gt;credited_records = stats-&gt;completed_requests;
+    stats-&gt;windows++;
+    worker-&gt;backend-&gt;next_remote_slot = 0;</code></pre><figcaption>在 confirm_window 中沿这三行往上读。只有 STREAM_CREDIT 的累计序号与本窗末尾吻合才会走到这里，连接失败或序号错误会先返回。</figcaption></figure><p class="cite"><a href="../../../../projects/project-dpdk-rdma-gateway/src/gateway_rdma_worker.c">gateway_rdma_worker.c</a> · 第 57–59 行</p></section>
 <section><h2>怎么验证</h2><p>同一个预填样本，逐笔请求完成有 48 个 CQE，批大小 7 时只需 7 个。再看只改第 2 条载荷的负例，本地操作仍完成，远端拒绝确认。用它区分本地缓冲回收和端到端交付。</p>
 <p class="boundary"><strong>证据范围</strong>　本次证据来自同机两个进程、pcap 与 RXE。跨机延迟、RNIC 卸载和掉电持久性属于不同测试。</p><div class="evidence"><h3>先预测，再核对</h3><p>把预填队列的每批上限从 1 改成 7，再破坏第 2 条载荷的末字节。哪些数会变？</p><details><summary>展开推演</summary><p>48 条按 7、7、7、7、7、7、6 提交，批尾完成项从 48 个变成 7 个。载荷损坏时本地仍然完成 48 次 WRITE；远端核对第 2 条失败，因此收不到这轮成功回执。</p></details></div></section>
 </div><aside><h2>对照仓库</h2><ul class="refs">

@@ -16,6 +16,13 @@ struct gateway_rdma_worker_stats {
     uint64_t payload_bytes;
     uint64_t write_bytes;
     uint64_t errors;
+    /* 服务端确认过的记录才允许被下一窗覆盖 */
+    uint64_t credited_records;
+    uint64_t windows;
+    uint64_t credit_waits;
+    uint64_t resumed;
+    uint64_t max_outstanding;
+    uint64_t credit_wait_ns;
 };
 
 struct gateway_rdma_worker {
@@ -23,6 +30,8 @@ struct gateway_rdma_worker {
     struct gateway_rdma_backend *backend;
     struct gateway_rdma_worker_stats stats;
     size_t batch_limit;
+    uint64_t stream_records;
+    int control_fd;
     _Atomic int stop;
 };
 

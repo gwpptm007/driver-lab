@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 01 | 真实 PCAP → 初始化 → RX → 解析 → staging → mbuf 归还 | 5 |
 | 02 | descriptor/wire → release/acquire → ring 与 slot → generation | 4 |
-| 03 | RC 建链 → 批量 WRITE → 批尾 CQE → stop 后复查 → 远端逐槽验证 | 5 |
+| 03 | RC 建链 → 批量 WRITE → 批尾 CQE → stop 后复查 → 远端核验 → 等待归还与复用 | 7 |
 
 每步都有固定输入、源码行号、输入输出、状态变化、原理讲解、失败边界和下一停点。路径图随步骤高亮，支持逐步与连续阅读。测试命令与复述问题位于各章末尾。
 
@@ -31,4 +31,4 @@ python3 linux-driver-lab/projects/learning-tools/verify.py
 
 [基础知识](../fundamentals/README.md) 配合 HTML 解释源码中的设计选择。运行环境和命令见 [TEST_FLOW](../../tests/TEST_FLOW.md)，对照数据见 [批量 RXE 验收记录](../../tests/TEST_RECORD_20261128_BATCH_RXE.md)。
 
-当前示例面向 Ethernet/IPv4/UDP 子集。每个连接只向前分配 64 个远端槽，成功的批尾 CQE 允许回收本地缓冲，远端服务在结束消息到达后逐槽读回。持续消费、槽位循环复用和持久化确认需要单独设计。
+两个例子都面向 Ethernet/IPv4/UDP 子集。64 帧的原始例子产生 48 条 UDP 记录，全部写完后再由服务端逐槽读回。持续流例子在同一个连接发送 141 条记录，沿用 64 个远端槽。客户端取得批尾 CQE 后可以回收本地缓冲；服务端逐窗读完并返回匹配的 CREDIT 后，客户端才能覆盖上一窗。观察慢接收方、完整末窗以及第 130 条内容损坏时两端如何结束，可运行 [持续流验收](../../tests/stream_credit_test.sh)。会话在启动时约定包数，回执确认远端内存中的内容，持久化与断线重放仍待单独验证。

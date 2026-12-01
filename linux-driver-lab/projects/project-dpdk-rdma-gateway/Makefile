@@ -22,13 +22,15 @@ RDMA_COMMON := src/gateway_rdma_backend.c src/gateway_contract.c $(RDMA_CS_SRCS)
 INTEGRATED_SERVER := $(BUILD_DIR)/gateway-integrated-server
 INTEGRATED_CLIENT := $(BUILD_DIR)/gateway-integrated-client
 INTEGRATED_COMMON := src/gateway_ingress.c src/gateway_rdma_worker.c \
-	src/gateway_rdma_backend.c src/gateway_contract.c $(RDMA_CS_SRCS)
+	src/gateway_stream.c $(RDMA_COMMON)
 RDMA_HEADERS := include/gateway_contract.h include/gateway_rdma_backend.h $(RDMA_CS_DIR)/include/rdma_cs.h
-WORKER_HEADERS := include/gateway_ingress.h include/gateway_rdma_worker.h $(RDMA_HEADERS)
+WORKER_HEADERS := include/gateway_ingress.h include/gateway_rdma_worker.h include/gateway_stream.h $(RDMA_HEADERS)
 WORKER_STOP_TEST := $(BUILD_DIR)/gateway-worker-stop-test
 BATCH_FAILURE_TEST := $(BUILD_DIR)/gateway-batch-failure-test
+STREAM_PROTOCOL_TEST := $(BUILD_DIR)/gateway-stream-protocol-test
+STREAM_CONTROL := src/gateway_stream.c $(RDMA_CS_DIR)/src/control_plane.c $(RDMA_CS_DIR)/src/common.c
 
-.PHONY: all clean test dpdk test-phase2 rdma test-phase3 integrated test-worker test-phase4 test-phase5 test-all
+.PHONY: all clean test dpdk test-phase2 rdma test-phase3 integrated test-worker test-phase4 test-phase5 test-stream test-all
 
 all: $(TEST_BIN)
 
@@ -63,25 +65,30 @@ test-phase3:
 
 integrated: $(INTEGRATED_SERVER) $(INTEGRATED_CLIENT)
 
-$(INTEGRATED_SERVER): app/gateway_integrated_server.c $(RDMA_COMMON) $(RDMA_HEADERS)
+$(INTEGRATED_SERVER): app/gateway_integrated_server.c src/gateway_stream.c $(RDMA_COMMON) include/gateway_stream.h $(RDMA_HEADERS)
 	mkdir -p $(BUILD_DIR)
-	$(CC) $(RDMA_CPPFLAGS) $(CFLAGS) app/gateway_integrated_server.c $(RDMA_COMMON) -o $@ $(if $(strip $(RDMA_LIBS)),$(RDMA_LIBS),-libverbs)
+	$(CC) $(RDMA_CPPFLAGS) $(CFLAGS) $(filter %.c,$^) -o $@ $(if $(strip $(RDMA_LIBS)),$(RDMA_LIBS),-libverbs)
 
 $(INTEGRATED_CLIENT): app/gateway_integrated_client.c $(INTEGRATED_COMMON) $(WORKER_HEADERS)
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(RDMA_CPPFLAGS) $(DPDK_APP_CFLAGS) $(DPDK_CFLAGS) app/gateway_integrated_client.c $(INTEGRATED_COMMON) -o $@ $(DPDK_LIBS) $(if $(strip $(RDMA_LIBS)),$(RDMA_LIBS),-libverbs) -pthread
 
-$(WORKER_STOP_TEST): src/gateway_contract.c src/gateway_rdma_worker.c tests/worker_stop_test.c $(WORKER_HEADERS)
+$(WORKER_STOP_TEST): src/gateway_contract.c src/gateway_rdma_worker.c tests/worker_stop_test.c $(STREAM_CONTROL) $(WORKER_HEADERS)
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(RDMA_CPPFLAGS) $(DPDK_APP_CFLAGS) $(DPDK_CFLAGS) $(filter %.c,$^) -o $@ -Wl,--wrap=gateway_ring_dequeue
 
-$(BATCH_FAILURE_TEST): tests/batch_failure_test.c src/gateway_rdma_worker.c $(RDMA_COMMON) $(WORKER_HEADERS)
+$(BATCH_FAILURE_TEST): tests/batch_failure_test.c src/gateway_rdma_worker.c src/gateway_stream.c $(RDMA_COMMON) $(WORKER_HEADERS)
 	mkdir -p $(BUILD_DIR)
 	$(CC) $(RDMA_CPPFLAGS) $(DPDK_APP_CFLAGS) $(DPDK_CFLAGS) $(filter %.c,$^) -o $@ $(if $(strip $(RDMA_LIBS)),$(RDMA_LIBS),-libverbs)
 
-test-worker: $(WORKER_STOP_TEST) $(BATCH_FAILURE_TEST)
+$(STREAM_PROTOCOL_TEST): tests/stream_protocol_test.c $(STREAM_CONTROL) include/gateway_stream.h $(RDMA_CS_DIR)/include/rdma_cs.h
+	mkdir -p $(BUILD_DIR)
+	$(CC) $(RDMA_CPPFLAGS) $(CFLAGS) $(filter %.c,$^) -o $@
+
+test-worker: $(WORKER_STOP_TEST) $(BATCH_FAILURE_TEST) $(STREAM_PROTOCOL_TEST)
 	./$(WORKER_STOP_TEST)
 	./$(BATCH_FAILURE_TEST)
+	./$(STREAM_PROTOCOL_TEST)
 
 test-phase4:
 	bash tests/phase4_e2e_test.sh
@@ -89,11 +96,15 @@ test-phase4:
 test-phase5:
 	bash tests/phase5_batch_test.sh
 
+test-stream:
+	bash tests/stream_credit_test.sh
+
 test-all: test test-worker test-phase2
-	# 三个集成阶段共用 RXE 设备和测试端口，依次启动两端进程
+	# 集成测试共用 RXE 设备和端口，依次启动两端进程
 	$(MAKE) test-phase3
 	$(MAKE) test-phase4
 	$(MAKE) test-phase5
+	$(MAKE) test-stream
 	@echo DPDK_RDMA_GATEWAY_CURRENT_ENV_COMPLETE
 
 clean:

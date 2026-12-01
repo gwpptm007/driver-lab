@@ -6,7 +6,7 @@
     },
     {
       "file": "linux-driver-lab/projects/project-dpdk-rdma-gateway/tests/phase4_e2e_test.sh",
-      "sha256": "684f66298f4d14331b1091e29519b3b3c4947f0d3d8fac3dc6f22970c28f3972"
+      "sha256": "652d1ec58b264de2583b7bfaf77be17413de84c3e2fd493765514fbdd6f37ec0"
     },
     {
       "file": "linux-driver-lab/projects/project-network-acceleration-portfolio/docs/02_DPDK_RDMA_COMPARISON.md",

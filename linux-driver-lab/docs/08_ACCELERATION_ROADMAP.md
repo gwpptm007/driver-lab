@@ -29,7 +29,7 @@ network data plane v1
 | 5 | `projects/project-network-acceleration-portfolio` | `PORTFOLIO_V1_READY` | DPDK/RDMA/eBPF/tc/SmartNIC 横向整合、证据索引与复验清单 |
 | 6 | `track-rdma-core/project-rdma-one-sided-kv` | `ONE_SIDED_KV_CURRENT_ENV_COMPLETE` | batch、atomic/CAS、动态目录、rkey 轮换 |
 | 7 | `track-dpdk-advanced/project-dpdk-flow-pipeline` | `DPDK_FLOW_PIPELINE_CURRENT_ENV_COMPLETE` | `rte_hash`、规则生命周期、双 worker、调优矩阵、错误边界 |
-| 8 | `projects/project-dpdk-rdma-gateway` | `DPDK_RDMA_GATEWAY_CURRENT_ENV_COMPLETE` | pcap 到 RXE 的批量 WRITE、批尾 CQE 和远端逐条回执，见[软件验收记录](../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md) |
+| 8 | `projects/project-dpdk-rdma-gateway` | `DPDK_RDMA_GATEWAY_CURRENT_ENV_COMPLETE` | pcap 到 RXE 的批量 WRITE、批尾 CQE、远端逐窗核验与槽位归还。[批量 WRITE 基线](../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md) · [持续流与背压](../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261201_STREAM_RXE.md) |
 
 ## 当前立即执行项
 
@@ -39,7 +39,7 @@ network data plane v1
 2. flow pipeline Phase 4 保持硬件分支：在支持多队列/RSS 的真实 PMD 上补 RETA 和 `rte_flow` hardware rule。
 3. 环境补验分支：拿到 `192.168.65.134` 可登录账号、真实 NIC 或多 NUMA 节点后，按 portfolio 的清单补硬件证据。
 
-RDMA one-sided KV、DPDK flow pipeline 与 DPDK-RDMA gateway 基线均已在当前环境收口。gateway Phase 1-4 已完成 contract、pcap ingress、RXE backend 与 integrated worker；真实硬件性能仍保留 capability boundary。
+Gateway Phase 1–4 已打通协议、pcap 入口、RXE 后端与集成 worker。Phase 5 先在 48 条记录上验证批尾完成通知，再以 188 帧输入产生的 141 条记录跨越三个远端窗口。接收方每窗延迟 50 ms 归还，发送方两次等到归还后继续，结束时未归还槽位为 0。当前证据覆盖预先约定长度的测试流，持续负载下的性能分布和实卡链路仍待采集。
 
 ## 边界
 
@@ -71,4 +71,4 @@ track-dpdk-advanced/
   project-dpdk-flow-pipeline/              # CURRENT_ENV_COMPLETE
 ```
 
-作品集、RDMA one-sided KV 与 DPDK flow pipeline 当前环境阶段已经完成；下一条主线是 DPDK 前端与 RDMA 后端的综合 capstone，硬件 capability 复验作为并行分支保留。
+作品集、RDMA one-sided KV、DPDK flow pipeline 和 Gateway 均有当前软件环境的验收记录。下一阶段以 Gateway 为入口，在真实 NIC/RNIC 上核对队列分布、吞吐和端到端尾延迟。

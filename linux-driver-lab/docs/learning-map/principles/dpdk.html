@@ -74,6 +74,6 @@
 <p class="sources"><a href="../../../track-dpdk-advanced/docs/fundamentals/02_ADVANCED_MEMORY_AND_DATA_STRUCTURES.md">每核缓存与公共池的取还条件</a> · <a href="../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/records/20260629-212218-numa-burst/MATRIX.csv">burst × cache 实测矩阵</a> · <a href="../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/app/main.c">轮询计数、耗时与包池参数</a></p></section>
 <section id="measurement"><h2>最后的数字，到底是哪一层的性能或完成？</h2>
 <p>一份 pcap 的 burst 矩阵中，输入都是 4096 帧，结束前有 100000 次空轮询。burst=1 对应总 poll 104096，burst=32 对应 100128。扣掉空轮询后，两行分别是 4096 和 128 次非空 poll。这个差异能说明批处理减少了多少次取包调用；要比较物理线路吞吐、CPU 占用或尾延迟，则需独立的持续负载和对应的测量窗口。</p>
-<p>跨到 RDMA 后再画一次界线：TX burst 接纳包、RDMA 本地 CQE、对端应用核验载荷，是三种完成。Gateway 用固定损坏样本展示第 2 条记录在本地写完、远端仍拒绝确认。要讲清一个指标，就说清对象、观察点、单位和反例，尤其不要把不同试验的峰值拼成一次端到端实测。</p>
-<p class="sources"><a href="../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/records/20260629-212218-numa-burst/SUMMARY.md">原始 poll 矩阵</a> · <a href="../../../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md">批尾通知和远端内容校验</a></p></section>
+<p>跨到 RDMA 后再画一次界线：TX burst 接纳包、RDMA 本地 CQE、对端应用核验载荷，是三种完成。Gateway 用固定损坏样本展示第 2 条记录在本地写完、远端仍拒绝确认。连续复用 64 个远端槽时，还能观察到另一种等待。worker 即使已经拿到本地完成通知，仍要等接收方核验并归还这一窗。141 条记录实验里的两次等待量的是窗口周转；要算单条记录从入口到业务核验的 p99，还需要相应起止时刻的独立样本。</p>
+<p class="sources"><a href="../../../track-dpdk-advanced/lab-dpdk-numa-burst-tuning/records/20260629-212218-numa-burst/SUMMARY.md">原始 poll 矩阵</a> · <a href="../../../projects/project-dpdk-rdma-gateway/tests/TEST_RECORD_20261128_BATCH_RXE.md">批尾通知和远端内容校验</a> · <a href="../books/projects/project-dpdk-rdma-gateway.html#remote-credit">等待远端窗口归还的三窗对照</a></p></section>
 </main><footer><nav><a href="../atlas.html#lookup">查找具体项目</a><a href="#top">回到页首</a></nav></footer></body></html>

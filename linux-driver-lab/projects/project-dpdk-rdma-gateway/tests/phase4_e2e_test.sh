@@ -18,9 +18,24 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# 保留包头和长度，只改指定 UDP 帧的最后一个填充字节，便于从服务端日志定位损坏记录
+corrupt_fixture_payload() {
+  python3 - "$@" <<'PY'
+from pathlib import Path
+import sys
+
+source, output, frame_index = sys.argv[1:]
+payload = f"GATEWAY_UDP_{int(frame_index):04d}".encode("ascii").ljust(32, b".")
+original = Path(source).read_bytes()
+if original.count(payload) != 1:
+    raise SystemExit(f"expected exactly one matching payload for frame {frame_index}")
+Path(output).write_bytes(original.replace(payload, payload[:-1] + b"!"))
+PY
+}
+
 run_e2e_case() {
-  local name=$1 pcap=$2 i
-  shift 2
+  local name=$1 pcap=$2 expected_packets=$3 i
+  shift 3
   SERVER_LOG="tests/runtime/${name}_server.log"
   CLIENT_LOG="tests/runtime/${name}_client.log"
   client_rc=0
@@ -47,7 +62,7 @@ run_e2e_case() {
   timeout 30s ./build/gateway-integrated-client \
     -l "${GATEWAY_EAL_CORE:-0}" -n 4 --no-pci --no-huge \
     --file-prefix "dpdk_rdma_gateway_${name}_$$" --vdev "net_pcap0,rx_pcap=${pcap}" -- \
-    --expected-packets 64 --server 127.0.0.1 --port "${RDMA_PORT}" \
+    --expected-packets "${expected_packets}" --server 127.0.0.1 --port "${RDMA_PORT}" \
     --device "${RDMA_DEVICE}" --ib-port 1 --gid-index "${RDMA_GID_INDEX}" "$@" \
     >"${CLIENT_LOG}" 2>&1 || client_rc=$?
   wait "${server_pid}" || server_rc=$?
@@ -76,7 +91,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   gateway_check_rdma_env
   python3 tools/gen_gateway_pcap.py tests/runtime/gateway_phase4.pcap 64
   make integrated
-  run_e2e_case phase4 tests/runtime/gateway_phase4.pcap
+  run_e2e_case phase4 tests/runtime/gateway_phase4.pcap 64
   assert_e2e_delivery
   echo 'DPDK_RDMA_GATEWAY_PHASE4_E2E_PASS'
   echo 'PASS: DPDK-RDMA gateway Phase 4 integrated pcap-to-RDMA path'

@@ -317,7 +317,7 @@ write_bytes = 48 * (40 + 32) = 3456
 active_slots(after drain) = 0
 ```
 
-综合程序建链前约定 64 个远端槽，每槽 2088 字节，可容纳 40 字节头和最多 2048 字节 payload。第一个请求写槽 0，此后按提交顺序分配，直到会话结束都不覆盖早先的记录。示例中每次 WRITE 实际只传 72 字节。server 收到本轮写完的控制消息后，按输入样本独立计算每条记录应有的 ID 和内容，逐槽比对。客户端收到 server 的确认后才报告端到端成功。
+综合程序建链时约定 64 个远端槽，每槽 2088 字节，可容纳 40 字节头和最多 2048 字节 payload。默认 64 帧示例占 48 个槽，每次 WRITE 实际传 72 字节。server 收到写完的控制消息后，按输入样本独立计算每条记录应有的 ID 和内容，逐槽比对，再确认整次交付。
 
 ### 11.3 错误传播与回收
 
@@ -335,11 +335,28 @@ stateDiagram-v2
 
 - ring 满时 producer 撤销 READY slot，不发布半成品 descriptor。
 - 批尾成功 CQE 覆盖同一个 RC 发送队列中该批之前的 WRITE。worker 按保存的 slot 和 generation 逐个回收。提交链中途失败时，前几条可能已经在途，所以停止使用该后端，保留发送内存直到拆除 QP。
-- 正常结束必须同时满足 `errors=0`、`completed=48`、`active_slots=0`。
+- 固定 64 帧样本正常结束时满足 `errors=0`、`completed=48`、`active_slots=0`。多窗模式还要求最后一窗已获确认，且会话总回执与实际交付数一致。
 
-### 11.4 当前环境边界
+### 11.4 写完一窗后，谁允许覆盖远端槽位
+
+变长夹具由 `STREAM_OPEN` 约定输入帧数。假设第 64 条 WRITE 的批尾 CQE 已到，本地可以归还本批的 staging，但服务端也许尚未读第 1 条。此时第 65 条须等控制连接上的回执。对 141 条记录，这个过程发生两次，最后 13 条也要核对。
+
+```mermaid
+sequenceDiagram
+    participant W as RDMA worker
+    participant S as 远端服务
+    W->>S: WRITE 请求 1 至 64，等待本地批尾 CQE
+    W->>S: STREAM_WINDOW end=64
+    S->>S: 按输入序号核对槽 0 至 63 的报头、代数与载荷
+    S-->>W: STREAM_CREDIT end=64
+    W->>S: 现在才用槽 0 写请求 65
+```
+
+窗口发布和归还使用累计序号。旧回执或超前回执会终止会话，单靠接收到相同的槽号不能证明是本轮数据。窗口满时 worker 等待，本地 staging 也可能逐渐占满。DPDK 入口按空槽数限制下一次 RX burst 的上限，没有空槽时暂停轮询。pcap 的未取帧留在文件里，实卡到达的帧仍可能在硬件队列满时丢弃。
+
+### 11.5 当前环境边界
 
 - DPDK pcap PMD 没有真实 NIC RX queue、RSS、DMA 和 PCIe 压力。
 - RXE/Soft-RoCE 没有真实 RNIC doorbell、WQE cache 和 NUMA 路径。
-- worker 同时最多持有一个在途批。远端表写满后拒绝继续提交，持续服务需要另行设计消费确认与槽位复用。
+- worker 同时最多持有一个在途批。当前实现整窗归还并预先约定测试流量长度。实卡吞吐、持续外部报文输入时的丢包、断线重连与持久化仍需独立验证。
 - Phase 1-4 已构成可解释、可回归的功能 capstone，状态为 `DPDK_RDMA_GATEWAY_CURRENT_ENV_COMPLETE`。

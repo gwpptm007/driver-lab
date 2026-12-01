@@ -9,26 +9,17 @@ python3 tools/gen_gateway_pcap.py "${pcap}" 64
 make integrated
 
 # 同一份 48 条请求，预填队列后实测单发、完整批和最后一个不足上限的批次
-run_e2e_case phase5_single "${pcap}" --batch-size 1 --prefill
+run_e2e_case phase5_single "${pcap}" 64 --batch-size 1 --prefill
 assert_e2e_delivery
 grep -Fx 'GATEWAY_E2E_BATCH_RESULT limit=1 batches=48 max=1 last=1 prefill=1' "${CLIENT_LOG}"
 
-run_e2e_case phase5_batch "${pcap}" --batch-size 7 --prefill
+run_e2e_case phase5_batch "${pcap}" 64 --batch-size 7 --prefill
 assert_e2e_delivery
 grep -Fx 'GATEWAY_E2E_BATCH_RESULT limit=7 batches=7 max=7 last=6 prefill=1' "${CLIENT_LOG}"
 
 # 只改第二条载荷的最后一个填充字节，两端仍能完成 WRITE，服务端必须拒绝给出业务确认
-python3 - "${pcap}" "${corrupt_pcap}" <<'PY'
-from pathlib import Path
-import sys
-
-original = Path(sys.argv[1]).read_bytes()
-payload = b"GATEWAY_UDP_0001".ljust(32, b".")
-if original.count(payload) != 1:
-    raise SystemExit("expected exactly one record for packet 0001")
-Path(sys.argv[2]).write_bytes(original.replace(payload, payload[:-1] + b"!"))
-PY
-run_e2e_case phase5_corrupt "${corrupt_pcap}" --batch-size 7 --prefill
+corrupt_fixture_payload "${pcap}" "${corrupt_pcap}" 1
+run_e2e_case phase5_corrupt "${corrupt_pcap}" 64 --batch-size 7 --prefill
 if ((client_rc != 1 || server_rc != 1)); then
   cat "${SERVER_LOG}" "${CLIENT_LOG}" >&2
   exit 1
